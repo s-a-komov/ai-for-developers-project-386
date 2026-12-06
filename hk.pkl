@@ -1,0 +1,8 @@
+/// Run the same checks from hk and CI.
+amends "hk:/Config.pkl"
+
+steps {
+  ["check"] {
+    check = "mise run check"
+  }
+}

@@ -23,16 +23,20 @@ Web-Приложение, где владелец публикует досту�
 
 ## Установка
 
+Окружение описано в `mise.toml`: версии Node.js, pnpm, hk и pitchfork, переменные окружения, задачи и фоновый dev-сервер.
+
 ```bash
 git clone https://github.com/s-a-komov/ai-for-developers-project-386.git
 cd ai-for-developers-project-386
-pnpm install
+mise trust
+mise install
+mise run setup   # зависимости и Git-хуки через hk
 ```
 
 ## Использование
 
 ```bash
-pnpm dev
+mise run dev
 ```
 
 Приложение откроется на http://localhost:5173:
@@ -43,12 +47,31 @@ pnpm dev
 
 Сейчас собран клиентский каркас: данные берутся из `src/data/mock.ts`, формы и слоты — заготовки для подключения API.
 
-## Тесты
+Dev-сервер можно запустить как daemon — тогда им удобно управлять агенту или скриптам:
 
 ```bash
-pnpm test        # один прогон
-pnpm test:watch  # режим наблюдения
+mise daemons start    # запустить Vite в фоне
+mise daemons status   # состояние и порт
+mise daemons stop     # остановить
 ```
+
+Сборка:
+
+```bash
+mise run build
+```
+
+## Проверки
+
+Все проверки собраны в одну задачу:
+
+```bash
+mise run check
+```
+
+Она запускает линтер (`oxlint`), проверку типов (`tsc -b`) и дымовой тест Vitest. Отдельные задачи: `mise run lint`, `mise run typecheck`, `mise run test`.
+
+Эта же команда вызывается в GitHub Actions (`.github/workflows/ci.yml`) и в Git-хуке `pre-commit`, который настраивает hk.
 
 Дымовой тест `src/App.test.tsx` проверяет, что приложение монтируется и отвечает: рендерится главная страница, шапка и список типов встреч.
 

@@ -1,0 +1,67 @@
+[settings]
+experimental = true
+
+[tools]
+node = "26.13.0"
+pnpm = "12.6.0"
+hk = "2.15.0"
+pitchfork = "2.37.0"
+
+[env]
+_.path = ["./node_modules/.bin"]
+
+[hooks]
+postinstall = { task = "install" }
+enter = { task = "install" }
+
+[tasks.install]
+description = "Install Node.js dependencies"
+run = "pnpm install --frozen-lockfile"
+
+[tasks.setup]
+description = "Install dependencies and Git hooks"
+run = [
+  { task = "install" },
+  { task = "hooks:install" },
+]
+
+[tasks."hooks:install"]
+description = "Install Git hooks with hk"
+run = "hk install --mise"
+
+[tasks.dev]
+description = "Start the Vite dev server in the foreground"
+run = "pnpm dev --host 127.0.0.1 --port 5173 --strictPort"
+
+[tasks.build]
+description = "Type-check and build for production"
+run = "pnpm build"
+
+[tasks.lint]
+description = "Run oxlint"
+run = "pnpm lint"
+
+[tasks.typecheck]
+description = "Type-check the project"
+run = "pnpm typecheck"
+
+[tasks.test]
+description = "Run the Vitest smoke test"
+run = "pnpm test"
+
+[tasks.check]
+description = "Lint, type-check and test the project"
+run = [
+  { task = "install" },
+  { task = "lint" },
+  { task = "typecheck" },
+  { task = "test" },
+]
+
+[daemons.vite]
+task = "dev"
+port = 5173
+ready_port = 5173
+
+[daemon_groups]
+default = ["vite"]
