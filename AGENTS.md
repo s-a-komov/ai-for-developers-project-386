@@ -32,6 +32,17 @@ Use mise: `mise.toml` pins Node 26.13.0, pnpm 12.6.0, hk 2.15.0, pitchfork 2.37.
 - UI copy is Russian — keep it that way. Tailwind v4 has no `tailwind.config`; theme tokens are in `src/index.css`.
 - `src/components/ui/*` is shadcn-generated. Prefer composing over editing; regeneration overwrites changes.
 
+## Commits
+
+Follow [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<scope>): <summary>`.
+
+- Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
+- Summary: imperative mood, lowercase, no trailing period, about 72 characters max.
+- Scope is optional; use the affected area (`booking`, `owner`, `ui`, `mise`, `ci`).
+- Breaking changes: add `!` after the type/scope and a `BREAKING CHANGE:` footer.
+- Examples: `feat(booking): add time-slot picker`, `fix(mise): bind dev server to 127.0.0.1`, `docs: describe mise setup`.
+- Write summaries in English, matching the existing history.
+
 ## Where things live
 
 - Entry: `src/main.tsx` → `src/App.tsx` (providers, router, toaster).
