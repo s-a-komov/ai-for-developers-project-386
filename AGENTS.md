@@ -43,6 +43,20 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<sc
 - Examples: `feat(booking): add time-slot picker`, `fix(mise): bind dev server to 127.0.0.1`, `docs: describe mise setup`.
 - Write summaries in English, matching the existing history.
 
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues for `s-a-komov/ai-for-developers-project-386` and are managed with the `gh` CLI (pinned in `mise.toml`). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five canonical roles map 1:1 to `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` at the repo root and ADRs in `docs/adr/`. See `docs/agents/domain.md`.
+
 ## Where things live
 
 - Entry: `src/main.tsx` → `src/App.tsx` (providers, router, toaster).
