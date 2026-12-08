@@ -4,7 +4,7 @@
 
 Booking calendar SPA («Календарь звонков»): the owner publishes meeting types, a guest books a free slot. Product spec and Hexlet constraints live in `README.md`.
 
-The app is client-only right now: data is an in-memory mock in `src/data/mock.ts`, there is no API/backend, and booking/owner forms are placeholders (toasts). Routes `/`, `/book/:meetingTypeId`, `/owner`, `*` are wired in `src/App.tsx`; pages are lazy-loaded and export named components from `src/pages/`.
+The app is client-only right now: data is an in-memory mock in `src/data/mock.ts`, there is no API/backend, and `/book` and `/owner` are development stubs. Routes `/`, `/book`, `/owner`, `*` are wired in `src/App.tsx`; pages are lazy-loaded and export named components from `src/pages/`.
 
 ## Toolchain and commands
 
@@ -60,5 +60,5 @@ Single-context: `GLOSSARY.md` at the repo root and ADRs in `docs/adr/`. See `doc
 ## Where things live
 
 - Entry: `src/main.tsx` → `src/App.tsx` (providers, router, toaster).
-- Layout/nav: `src/components/layout/*`; routes: `src/pages/*`; shared types: `src/types/booking.ts`; mock owner and meeting types: `src/data/mock.ts`.
+- Layout/nav: `src/components/layout/*`; routes: `src/pages/*`; mock owner: `src/data/mock.ts`.
 - Verification: run `mise run check` before finishing. CI: `.github/workflows/ci.yml` (`jdx/mise-action@v5` + `mise run check`).
