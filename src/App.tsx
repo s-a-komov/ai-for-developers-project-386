@@ -7,9 +7,9 @@ import { Toaster } from '@/components/ui/sonner'
 import { HomePage } from '@/pages/home-page'
 import { NotFoundPage } from '@/pages/not-found-page'
 
-const BookingPage = lazy(() =>
-  import('@/pages/booking-page').then((module) => ({
-    default: module.BookingPage,
+const BookPage = lazy(() =>
+  import('@/pages/book-page').then((module) => ({
+    default: module.BookPage,
   })),
 )
 
@@ -33,10 +33,10 @@ function App() {
           <Route element={<AppLayout />}>
             <Route index element={<HomePage />} />
             <Route
-              path="book/:meetingTypeId"
+              path="book"
               element={
                 <Suspense fallback={<PageFallback />}>
-                  <BookingPage />
+                  <BookPage />
                 </Suspense>
               }
             />

@@ -9,7 +9,7 @@ export function NotFoundPage() {
       <SearchXIcon className="size-12 text-muted-foreground" />
       <h1 className="font-heading text-2xl font-semibold">Страница не найдена</h1>
       <p className="max-w-sm text-muted-foreground">
-        Проверьте адрес или вернитесь к списку доступных встреч.
+        Проверьте адрес или вернитесь на главную.
       </p>
       <Button asChild>
         <Link to="/">На главную</Link>

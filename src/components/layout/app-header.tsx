@@ -14,13 +14,17 @@ export function AppHeader() {
   return (
     <header className="sticky top-0 z-30 border-b bg-background/80 backdrop-blur">
       <div className="mx-auto flex h-16 w-full max-w-5xl items-center gap-4 px-4">
-        <Link to="/" className="flex items-center gap-2 font-heading text-base font-semibold">
+        <Link
+          to="/"
+          aria-label="Календарь звонков"
+          className="flex items-center gap-2 font-heading text-base font-semibold"
+        >
           <CalendarDaysIcon className="size-5" />
-          Календарь звонков
+          <span className="hidden sm:inline">Календарь звонков</span>
         </Link>
 
         <nav className="ml-auto flex items-center gap-1">
-          <NavLink to="/" end className={navLinkClass}>
+          <NavLink to="/book" className={navLinkClass}>
             Записаться
           </NavLink>
           <NavLink to="/owner" className={navLinkClass}>

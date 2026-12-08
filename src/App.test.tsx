@@ -1,16 +1,22 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import App from '@/App'
 
+afterEach(cleanup)
+
 describe('smoke', () => {
-  it('поднимается и отвечает: рендерит главную страницу', () => {
+  beforeEach(() => {
+    window.history.pushState({}, '', '/')
+  })
+
+  it('поднимается и отвечает: рендерит лендинг и ведёт на запись', () => {
     render(<App />)
 
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: 'Запишитесь на звонок',
+        name: 'Запись на звонок за минуту',
       }),
     ).toBeInTheDocument()
 
@@ -18,8 +24,31 @@ describe('smoke', () => {
       screen.getByRole('link', { name: /календарь звонков/i }),
     ).toBeInTheDocument()
 
+    const bookingLinks = screen.getAllByRole('link', {
+      name: /выбрать время/i,
+    })
+
+    expect(bookingLinks).toHaveLength(2)
+
+    for (const link of bookingLinks) {
+      expect(link).toHaveAttribute('href', '/book')
+    }
+  })
+
+  it('показывает заглушку страницы записи', async () => {
+    window.history.pushState({}, '', '/book')
+
+    render(<App />)
+
     expect(
-      screen.getAllByRole('link', { name: /выбрать время/i }),
-    ).toHaveLength(3)
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Страница записи в разработке',
+      }),
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByRole('link', { name: /на главную/i }),
+    ).toHaveAttribute('href', '/')
   })
 })
