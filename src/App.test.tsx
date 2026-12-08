@@ -51,4 +51,31 @@ describe('smoke', () => {
       screen.getByRole('link', { name: /на главную/i }),
     ).toHaveAttribute('href', '/')
   })
+
+  it('показывает заглушку кабинета владельца', async () => {
+    window.history.pushState({}, '', '/owner')
+
+    render(<App />)
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Кабинет владельца в разработке',
+      }),
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByText(
+        'Управление типами встреч и предстоящими встречами появится на следующем этапе.',
+      ),
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByRole('link', { name: /на главную/i }),
+    ).toHaveAttribute('href', '/')
+
+    expect(
+      screen.queryByRole('tab', { name: 'Типы встреч' }),
+    ).not.toBeInTheDocument()
+  })
 })
