@@ -8,39 +8,48 @@ export type Day = components['schemas']['Day']
 export type Slot = components['schemas']['Slot']
 export type CreateBookingRequest = components['schemas']['CreateBookingRequest']
 export type Booking = components['schemas']['Booking']
+export type CreateMeetingTypeRequest =
+  components['schemas']['CreateMeetingTypeRequest']
 
-type ApiErrorBody = components['schemas']['ApiError']
+type ApiErrorBody = components['schemas']['ApiErrorResponse']
+
+export interface ApiErrorDetails {
+  code?: string
+  message?: string
+  fields?: Record<string, string>
+}
 
 export class ApiError extends Error {
   readonly status: number
   readonly code?: string
   readonly fields?: Record<string, string>
 
-  constructor(status: number, body?: ApiErrorBody) {
-    super(body?.error.message ?? `API request failed with status ${status}`)
+  constructor(status: number, details: ApiErrorDetails = {}) {
+    super(details.message ?? `API request failed with status ${status}`)
     this.name = 'ApiError'
     this.status = status
-    this.code = body?.error.code
-    this.fields = body?.error.fields
+    this.code = details.code
+    this.fields = details.fields
   }
 }
 
-async function parseResponse<T>(response: Response): Promise<T> {
-  if (!response.ok) {
-    let body: ApiErrorBody | undefined
-    try {
-      const parsed = (await response.json()) as ApiErrorBody
-      if (parsed && typeof parsed === 'object' && 'error' in parsed) {
-        body = parsed
-      }
-    } catch {
-      // Тело ошибки может быть не JSON; статуса достаточно.
-    }
+async function readError(response: Response): Promise<ApiErrorDetails> {
+  try {
+    const body = (await response.json()) as Partial<ApiErrorBody>
+    const error = body.error
 
-    throw new ApiError(response.status, body)
+    if (error) {
+      return {
+        code: error.code,
+        message: error.message,
+        fields: error.fields,
+      }
+    }
+  } catch {
+    // Тело ошибки может быть не JSON: оставляем только статус.
   }
 
-  return (await response.json()) as T
+  return {}
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -49,7 +58,11 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
     headers: { Accept: 'application/json' },
   })
 
-  return parseResponse<T>(response)
+  if (!response.ok) {
+    throw new ApiError(response.status, await readError(response))
+  }
+
+  return (await response.json()) as T
 }
 
 async function postJson<T>(
@@ -67,7 +80,11 @@ async function postJson<T>(
     body: JSON.stringify(body),
   })
 
-  return parseResponse<T>(response)
+  if (!response.ok) {
+    throw new ApiError(response.status, await readError(response))
+  }
+
+  return (await response.json()) as T
 }
 
 export function getOwner(signal?: AbortSignal): Promise<OwnerProfile> {
@@ -96,4 +113,10 @@ export function createBooking(
   signal?: AbortSignal,
 ): Promise<Booking> {
   return postJson<Booking>('/api/bookings', input, signal)
+}
+
+export function createMeetingType(
+  input: CreateMeetingTypeRequest,
+): Promise<MeetingType> {
+  return postJson<MeetingType>('/api/meeting-types', input)
 }

@@ -55,6 +55,8 @@ export interface MockApiOptions {
   availabilityFailures?: number
   /** Поведение POST /api/bookings; успешная запись вычитается из доступности. */
   booking?: BookingOption
+  /** POST /api/meeting-types никогда не завершится (для проверки ожидания). */
+  createPending?: boolean
 }
 
 const AVAILABILITY_START = '2026-12-11'
@@ -124,6 +126,19 @@ function jsonResponse(body: unknown, status = 200): Response {
   } as Response
 }
 
+function conflictResponse(field: 'id' | 'name', message: string): Response {
+  return jsonResponse(
+    {
+      error: {
+        code: 'MEETING_TYPE_EXISTS',
+        message,
+        fields: { [field]: message },
+      },
+    },
+    409,
+  )
+}
+
 function requestUrl(input: RequestInfo | URL): string {
   if (typeof input === 'string') {
     return input
@@ -139,7 +154,13 @@ function requestUrl(input: RequestInfo | URL): string {
 /** Мокает `fetch` на публичные эндпоинты API. */
 export function mockApi(options: MockApiOptions = {}) {
   const owner = options.owner ?? OWNER_FIXTURE
-  const meetingTypes = options.meetingTypes ?? MEETING_TYPES_FIXTURE
+  const meetingTypesOption = options.meetingTypes ?? MEETING_TYPES_FIXTURE
+  const meetingTypes = Array.isArray(meetingTypesOption)
+    ? [...meetingTypesOption]
+    : []
+  const meetingTypesMode = Array.isArray(meetingTypesOption)
+    ? 'list'
+    : meetingTypesOption
   const availability = options.availability ?? AVAILABILITY_FIXTURE
   const booking = options.booking ?? 'success'
   let failures = options.meetingTypesFailures ?? 0
@@ -164,7 +185,7 @@ export function mockApi(options: MockApiOptions = {}) {
         }
 
         const request = JSON.parse(String(init.body)) as CreateBookingRequest
-        const meetingType = MEETING_TYPES_FIXTURE.find(
+        const meetingType = meetingTypes.find(
           (candidate) => candidate.id === request.meetingTypeId,
         )
         bookedStarts.add(request.start)
@@ -199,17 +220,53 @@ export function mockApi(options: MockApiOptions = {}) {
         return jsonResponse(created, 201)
       }
 
+      if (
+        url.endsWith('/api/meeting-types') &&
+        init?.method === 'POST'
+      ) {
+        if (options.createPending) {
+          return new Promise<Response>(() => {})
+        }
+
+        const payload = JSON.parse(String(init.body)) as MeetingType
+        const id = payload.id.trim()
+        const name = payload.name.trim()
+
+        if (meetingTypes.some((meetingType) => meetingType.id === id)) {
+          return conflictResponse('id', 'Такой идентификатор уже занят')
+        }
+
+        if (
+          meetingTypes.some(
+            (meetingType) =>
+              meetingType.name.trim().toLowerCase() === name.toLowerCase(),
+          )
+        ) {
+          return conflictResponse('name', 'Тип с таким названием уже есть')
+        }
+
+        const created: MeetingType = {
+          id,
+          name,
+          description: payload.description.trim(),
+          durationMinutes: payload.durationMinutes,
+        }
+        meetingTypes.push(created)
+
+        return jsonResponse(created, 201)
+      }
+
       if (url.endsWith('/api/meeting-types')) {
         if (failures > 0) {
           failures -= 1
           return jsonResponse({}, 500)
         }
 
-        if (meetingTypes === 'error') {
+        if (meetingTypesMode === 'error') {
           return jsonResponse({}, 500)
         }
 
-        if (meetingTypes === 'pending') {
+        if (meetingTypesMode === 'pending') {
           return new Promise<Response>(() => {})
         }
 

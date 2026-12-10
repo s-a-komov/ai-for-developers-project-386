@@ -7,6 +7,7 @@ import {
   MEETING_TYPES_FIXTURE,
   mockApi,
   OWNER_FIXTURE,
+  type MockApiOptions,
 } from '@/test/mock-api'
 
 afterEach(() => {
@@ -483,5 +484,150 @@ describe('футер', () => {
     expect(
       await screen.findByText('Тестовый Владелец · Europe/Moscow'),
     ).toBeInTheDocument()
+  })
+})
+
+describe('/owner — создание типа встречи', () => {
+  function fillForm(values: {
+    id?: string
+    name?: string
+    description?: string
+    durationMinutes?: string
+  }) {
+    if (values.id !== undefined) {
+      fireEvent.change(screen.getByLabelText('Идентификатор'), {
+        target: { value: values.id },
+      })
+    }
+
+    if (values.name !== undefined) {
+      fireEvent.change(screen.getByLabelText('Название'), {
+        target: { value: values.name },
+      })
+    }
+
+    if (values.description !== undefined) {
+      fireEvent.change(screen.getByLabelText('Описание'), {
+        target: { value: values.description },
+      })
+    }
+
+    if (values.durationMinutes !== undefined) {
+      fireEvent.change(screen.getByLabelText('Длительность'), {
+        target: { value: values.durationMinutes },
+      })
+    }
+  }
+
+  async function openOwnerForm(options: MockApiOptions = {}) {
+    const fetchMock = mockApi(options)
+    renderAt('/owner')
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 2,
+        name: 'Новый тип встречи',
+      }),
+    ).toBeInTheDocument()
+
+    return fetchMock
+  }
+
+  it('показывает ошибки полей и не отправляет пустую форму', async () => {
+    const fetchMock = await openOwnerForm()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Создать тип' }))
+
+    expect(await screen.findByText('Укажите идентификатор')).toBeInTheDocument()
+    expect(screen.getByText('Укажите название')).toBeInTheDocument()
+    expect(screen.getByText('Укажите описание')).toBeInTheDocument()
+
+    const postCalls = fetchMock.mock.calls.filter(
+      ([, init]) => init?.method === 'POST',
+    )
+    expect(postCalls).toHaveLength(0)
+  })
+
+  it('создаёт тип, очищает форму, показывает тост и добавляет тип на /book', async () => {
+    await openOwnerForm()
+
+    fillForm({
+      id: 'workshop',
+      name: 'Воркшоп',
+      description: 'Практическая встреча с разбором.',
+      durationMinutes: '45',
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Создать тип' }))
+
+    expect(await screen.findByText('Тип встречи создан')).toBeInTheDocument()
+
+    expect(
+      await screen.findByRole('heading', { level: 3, name: 'Воркшоп' }),
+    ).toBeInTheDocument()
+
+    const ownerNames = screen
+      .getAllByRole('heading', { level: 3 })
+      .map((heading) => heading.textContent)
+    expect(ownerNames).toEqual([
+      'Знакомство',
+      'Воркшоп',
+      'Консультация',
+      'Разбор задачи',
+    ])
+
+    expect(screen.getByLabelText('Идентификатор')).toHaveValue('')
+    expect(screen.getByLabelText('Название')).toHaveValue('')
+    expect(screen.getByLabelText('Описание')).toHaveValue('')
+
+    cleanup()
+    renderAt('/book')
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Воркшоп' }),
+    ).toBeInTheDocument()
+  })
+
+  it('показывает inline-ошибку при 409 и сохраняет введённые значения', async () => {
+    await openOwnerForm()
+
+    fillForm({
+      id: 'intro',
+      name: 'Другой формат',
+      description: 'Описание другого формата.',
+      durationMinutes: '30',
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Создать тип' }))
+
+    expect(
+      await screen.findByText('Такой идентификатор уже занят'),
+    ).toBeInTheDocument()
+
+    expect(screen.getByLabelText('Идентификатор')).toHaveValue('intro')
+    expect(
+      screen.queryByRole('heading', { level: 3, name: 'Другой формат' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('блокирует отправку, пока запрос выполняется', async () => {
+    const fetchMock = await openOwnerForm({ createPending: true })
+
+    fillForm({
+      id: 'workshop',
+      name: 'Воркшоп',
+      description: 'Практическая встреча с разбором.',
+      durationMinutes: '45',
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Создать тип' }))
+
+    const pendingButton = await screen.findByRole('button', {
+      name: 'Создаём…',
+    })
+
+    expect(pendingButton).toBeDisabled()
+    expect(pendingButton).toHaveAttribute('aria-busy', 'true')
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
   })
 })

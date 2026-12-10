@@ -1,26 +1,35 @@
-import Fastify, { type FastifyInstance } from 'fastify'
+import Fastify, {
+  type FastifyError,
+  type FastifyInstance,
+} from 'fastify'
 
 import type { components } from '../src/shared/api.types.ts'
+import {
+  MEETING_TYPE_MESSAGES,
+  validateCreateMeetingType,
+} from '../src/shared/meeting-type.ts'
 import { computeAvailability } from './availability.ts'
 import { attemptBooking, validateBookingRequest } from './booking.ts'
 import { OWNER_PROFILE } from './domain.ts'
 import { createSeededStore } from './seed.ts'
 import {
+  addMeetingType,
   findMeetingType,
+  findMeetingTypeConflict,
   listMeetingTypes,
   type Store,
 } from './store.ts'
 
-type ApiError = components['schemas']['ApiError']
 type Availability = components['schemas']['Availability']
 type Booking = components['schemas']['Booking']
 type MeetingTypeList = components['schemas']['MeetingTypeList']
+type ApiErrorResponse = components['schemas']['ApiErrorResponse']
 
 function apiError(
   code: string,
   message: string,
   fields?: Record<string, string>,
-): ApiError {
+): ApiErrorResponse {
   return { error: { code, message, ...(fields ? { fields } : {}) } }
 }
 
@@ -39,19 +48,16 @@ export function createApp(options: AppOptions = {}): FastifyInstance {
 
   app.decorate('clock', clock)
 
-  app.setErrorHandler((error, _request, reply) => {
-    const code =
-      typeof error === 'object' && error !== null && 'code' in error
-        ? String(error.code)
-        : undefined
-
+  app.setErrorHandler((error: FastifyError, _request, reply) => {
     if (
-      code === 'FST_ERR_CTP_INVALID_JSON_BODY' ||
-      code === 'FST_ERR_CTP_EMPTY_JSON_BODY'
+      error.code === 'FST_ERR_CTP_INVALID_JSON_BODY' ||
+      error.code === 'FST_ERR_CTP_EMPTY_JSON_BODY'
     ) {
       reply
         .code(400)
-        .send(apiError('VALIDATION_ERROR', 'Некорректное тело запроса.'))
+        .send(
+          apiError('VALIDATION_ERROR', 'Некорректное тело запроса.', {}),
+        )
       return
     }
 
@@ -80,6 +86,35 @@ export function createApp(options: AppOptions = {}): FastifyInstance {
       } satisfies Availability
     },
   )
+
+  app.post('/api/meeting-types', async (request, reply) => {
+    const validation = validateCreateMeetingType(request.body)
+
+    if (!validation.ok) {
+      reply.code(400)
+
+      return apiError(
+        'VALIDATION_ERROR',
+        'Проверьте поля формы.',
+        validation.fields,
+      )
+    }
+
+    const conflict = findMeetingTypeConflict(store, validation.meetingType)
+
+    if (conflict) {
+      reply.code(409)
+      const message =
+        conflict === 'id'
+          ? MEETING_TYPE_MESSAGES.idTaken
+          : MEETING_TYPE_MESSAGES.nameTaken
+
+      return apiError('MEETING_TYPE_EXISTS', message, { [conflict]: message })
+    }
+
+    reply.code(201)
+    return addMeetingType(store, validation.meetingType)
+  })
 
   app.post<{ Body: unknown }>('/api/bookings', (request, reply) => {
     const validation = validateBookingRequest(request.body)

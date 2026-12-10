@@ -31,7 +31,8 @@ export interface paths {
         /** @description Типы встреч по возрастанию длительности, при равенстве — по созданию. */
         get: operations["Api_listMeetingTypes"];
         put?: never;
-        post?: never;
+        /** @description Создаёт тип встречи. */
+        post: operations["Api_createMeetingType"];
         delete?: never;
         options?: never;
         head?: never;
@@ -76,18 +77,20 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description Тело ошибки API. */
+        /** @description Ошибка API. */
         ApiError: {
-            error: {
-                /** @description Машиночитаемый код ошибки. */
-                code: string;
-                /** @description Человекочитаемое сообщение. */
-                message: string;
-                /** @description Ошибки валидации по полям. */
-                fields?: {
-                    [key: string]: string;
-                };
+            /** @description Машинный код ошибки. */
+            code: string;
+            /** @description Сообщение для пользователя. */
+            message: string;
+            /** @description Ошибки по полям формы: имя поля → сообщение. */
+            fields?: {
+                [key: string]: string;
             };
+        };
+        /** @description Тело ответа с ошибкой. */
+        ApiErrorResponse: {
+            error: components["schemas"]["ApiError"];
         };
         /** @description Доступность типа встречи на всё окно записи. */
         Availability: {
@@ -125,6 +128,20 @@ export interface components {
             guestName: string;
             /** @description Телефон гостя. */
             phone: string;
+        };
+        /** @description Тело запроса на создание типа встречи. */
+        CreateMeetingTypeRequest: {
+            /** @description URL-safe идентификатор: строчные латинские буквы, цифры и дефис, 1–64 символа. */
+            id: string;
+            /** @description Название, 1–80 символов; уникально без учёта регистра. */
+            name: string;
+            /** @description Описание, 1–500 символов. */
+            description: string;
+            /**
+             * Format: int32
+             * @description Длительность в минутах: 15–180, кратно 15.
+             */
+            durationMinutes: number;
         };
         /** @description Доступность одного календарного дня. */
         Day: {
@@ -216,7 +233,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
             /** @description Ответ для неизвестного типа встречи. */
@@ -225,7 +242,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
             /** @description Ответ, когда выбранный старт нельзя занять. */
@@ -234,7 +251,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
         };
@@ -255,6 +272,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeetingTypeList"];
+                };
+            };
+        };
+    };
+    Api_createMeetingType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMeetingTypeRequest"];
+            };
+        };
+        responses: {
+            /** @description The request has succeeded and a new resource has been created as a result. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingType"];
+                };
+            };
+            /** @description The server could not understand the request due to invalid syntax. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The request conflicts with the current state of the server. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
         };
@@ -285,7 +344,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
         };

@@ -118,36 +118,54 @@ model Booking {
   createdAt: string;
 }
 
-/** Тело ошибки API. */
+/** Тело запроса на создание типа встречи. */
+model CreateMeetingTypeRequest {
+  /** URL-safe идентификатор: строчные латинские буквы, цифры и дефис, 1–64 символа. */
+  id: string;
+
+  /** Название, 1–80 символов; уникально без учёта регистра. */
+  name: string;
+
+  /** Описание, 1–500 символов. */
+  description: string;
+
+  /** Длительность в минутах: 15–180, кратно 15. */
+  durationMinutes: int32;
+}
+
+/** Ошибка API. */
 model ApiError {
-  error: {
-    /** Машиночитаемый код ошибки. */
-    code: string;
+  /** Машинный код ошибки. */
+  code: string;
 
-    /** Человекочитаемое сообщение. */
-    message: string;
+  /** Сообщение для пользователя. */
+  message: string;
 
-    /** Ошибки валидации по полям. */
-    fields?: Record<string>;
-  };
+  /** Ошибки по полям формы: имя поля → сообщение. */
+  fields?: Record<string>;
+}
+
+/** Тело ответа с ошибкой. */
+model ApiErrorResponse {
+  error: ApiError;
 }
 
 /** Ответ для неизвестного типа встречи. */
 model MeetingTypeNotFound {
   @statusCode statusCode: 404;
-  @body body: ApiError;
+  @body body: ApiErrorResponse;
 }
 
 /** Ответ с ошибкой валидации полей. */
 model ValidationError {
   @statusCode statusCode: 400;
-  @body body: ApiError;
+  @body body: ApiErrorResponse;
 }
 
 /** Ответ, когда выбранный старт нельзя занять. */
 model SlotUnavailable {
   @statusCode statusCode: 409;
-  @body body: ApiError;
+  @body body: ApiErrorResponse;
 }
 
 /** Успешно созданная запись. */
@@ -172,6 +190,22 @@ namespace Api {
   @get
   @route("/meeting-types/{id}/availability")
   op getMeetingTypeAvailability(@path id: string): Availability | MeetingTypeNotFound;
+
+  /** Создаёт тип встречи. */
+  @post
+  @route("/meeting-types")
+  op createMeetingType(
+    @body body: CreateMeetingTypeRequest,
+  ): {
+    @statusCode statusCode: 201;
+    @body body: MeetingType;
+  } | {
+    @statusCode statusCode: 400;
+    @body body: ApiErrorResponse;
+  } | {
+    @statusCode statusCode: 409;
+    @body body: ApiErrorResponse;
+  };
 
   /** Создаёт запись; занятый или недопустимый старт — 409, неизвестный тип — 404. */
   @post
