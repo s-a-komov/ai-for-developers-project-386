@@ -40,7 +40,14 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<sc
 - Summary: imperative mood, lowercase, no trailing period, about 72 characters max.
 - Scope is optional; use the affected area (`booking`, `owner`, `ui`, `mise`, `ci`).
 - Breaking changes: add `!` after the type/scope and a `BREAKING CHANGE:` footer.
+- Every commit references its ticket in the footer: `Refs: #<issue>`. Use `Closes: #<issue>` instead when the commit completes the ticket; `Closes` closes it on merge. There are no ticketless commits: if no ticket exists, create one first.
 - Examples: `feat(booking): add time-slot picker`, `fix(mise): bind dev server to 127.0.0.1`, `docs: describe mise setup`.
+- Example with a ticket:
+  ```
+  feat(booking): add time-slot picker
+
+  Refs: #17
+  ```
 - Write summaries in English, matching the existing history.
 
 ## Agent skills
