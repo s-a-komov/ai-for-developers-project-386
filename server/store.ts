@@ -2,13 +2,32 @@ import type { components } from '../src/shared/api.types.ts'
 
 export type MeetingType = components['schemas']['MeetingType']
 
+/** Занятый интервал `[start, end)`; записи общие для всех типов встреч. */
+export interface BookingInterval {
+  meetingTypeId: string
+  start: string
+  end: string
+}
+
 export interface Store {
   meetingTypes: MeetingType[]
+  /** Записи пока пусты: их наполняет тикет бронирования. */
+  bookings: BookingInterval[]
 }
 
 /** Создаёт пустое хранилище; посев выполняется отдельно, на старте приложения. */
-export function createStore(meetingTypes: MeetingType[] = []): Store {
-  return { meetingTypes: [...meetingTypes] }
+export function createStore(
+  meetingTypes: MeetingType[] = [],
+  bookings: BookingInterval[] = [],
+): Store {
+  return { meetingTypes: [...meetingTypes], bookings: [...bookings] }
+}
+
+export function findMeetingType(
+  store: Store,
+  id: string,
+): MeetingType | undefined {
+  return store.meetingTypes.find((meetingType) => meetingType.id === id)
 }
 
 /**

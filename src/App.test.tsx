@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import App from '@/App'
 import {
+  EMPTY_AVAILABILITY_FIXTURE,
   MEETING_TYPES_FIXTURE,
   mockApi,
   OWNER_FIXTURE,
@@ -16,6 +17,18 @@ afterEach(() => {
 function renderAt(path: string) {
   window.history.pushState({}, '', path)
   return render(<App />)
+}
+
+function dayButton(isoDate: string): HTMLButtonElement {
+  const button = document.querySelector<HTMLButtonElement>(
+    `[data-day="${isoDate}"] button`,
+  )
+
+  if (!button) {
+    throw new Error(`Day button not found: ${isoDate}`)
+  }
+
+  return button
 }
 
 describe('smoke', () => {
@@ -174,6 +187,132 @@ describe('/owner', () => {
       await screen.findByText(
         'Предстоящие встречи появятся на следующем этапе.',
       ),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('/book/:meetingTypeId', () => {
+  it('открывается по прямой ссылке и показывает тип, календарь и слоты', async () => {
+    mockApi()
+    renderAt('/book/intro')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Знакомство' }),
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByText(
+        'Короткий созвон, чтобы обсудить задачу и понять, подходим ли мы друг другу.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByText('30 минут')).toBeInTheDocument()
+
+    const changeTypeLink = screen.getByRole('link', {
+      name: 'Изменить тип',
+    })
+    expect(changeTypeLink).toHaveAttribute('href', '/book')
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Выберите дату' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Свободное время' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Сегодня')).toBeInTheDocument()
+
+    expect(screen.getByRole('button', { name: '09:00' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '09:30' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '10:00' })).toBeInTheDocument()
+  })
+
+  it('помечает дни со слотами и блокирует дни вне 14-дневного окна', async () => {
+    mockApi()
+    renderAt('/book/intro')
+
+    await screen.findByRole('heading', { level: 1, name: 'Знакомство' })
+
+    expect(document.querySelector('[data-day="2026-12-11"]')).toHaveClass(
+      'slot-day',
+    )
+    expect(document.querySelector('[data-day="2026-12-13"]')).toHaveClass(
+      'slot-day',
+    )
+    expect(document.querySelector('[data-day="2026-12-12"]')).not.toHaveClass(
+      'slot-day',
+    )
+
+    expect(dayButton('2026-12-10')).toBeDisabled()
+    expect(dayButton('2026-12-11')).toBeEnabled()
+    expect(dayButton('2026-12-24')).toBeEnabled()
+    expect(dayButton('2026-12-25')).toBeDisabled()
+  })
+
+  it('показывает пустой день и заголовок выбранной даты', async () => {
+    mockApi()
+    renderAt('/book/intro')
+
+    await screen.findByRole('heading', { level: 1, name: 'Знакомство' })
+
+    fireEvent.click(dayButton('2026-12-12'))
+
+    expect(
+      await screen.findByText('В этот день свободных слотов нет.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Завтра')).toBeInTheDocument()
+
+    fireEvent.click(dayButton('2026-12-13'))
+
+    expect(
+      screen.getByRole('button', { name: '12:00' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('13 декабря')).toBeInTheDocument()
+  })
+
+  it('показывает отдельное состояние, когда слотов нет во всём окне', async () => {
+    mockApi({ availability: EMPTY_AVAILABILITY_FIXTURE })
+    renderAt('/book/intro')
+
+    expect(await screen.findByText('Свободных слотов нет.')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Выберите другой тип встречи' }),
+    ).toHaveAttribute('href', '/book')
+  })
+
+  it('показывает состояние «Тип встречи не найден» для неизвестного id', async () => {
+    mockApi()
+    renderAt('/book/unknown')
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Тип встречи не найден',
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Возможно, ссылка устарела.')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'К выбору типа' }),
+    ).toHaveAttribute('href', '/book')
+  })
+
+  it('показывает загрузку, пока доступность не пришла', async () => {
+    mockApi({ availability: 'pending' })
+    renderAt('/book/intro')
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Загрузка…')
+  })
+
+  it('показывает ошибку и повторяет запрос доступности', async () => {
+    mockApi({ availabilityFailures: 1 })
+    renderAt('/book/intro')
+
+    expect(
+      await screen.findByText('Не удалось загрузить доступность.'),
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Знакомство' }),
     ).toBeInTheDocument()
   })
 })

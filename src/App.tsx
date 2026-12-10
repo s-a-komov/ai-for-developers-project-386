@@ -13,6 +13,12 @@ const BookPage = lazy(() =>
   })),
 )
 
+const BookTypePage = lazy(() =>
+  import('@/pages/book-type-page').then((module) => ({
+    default: module.BookTypePage,
+  })),
+)
+
 const OwnerPage = lazy(() =>
   import('@/pages/owner-page').then((module) => ({
     default: module.OwnerPage,
@@ -37,6 +43,14 @@ function App() {
               element={
                 <Suspense fallback={<PageFallback />}>
                   <BookPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="book/:meetingTypeId"
+              element={
+                <Suspense fallback={<PageFallback />}>
+                  <BookTypePage />
                 </Suspense>
               }
             />

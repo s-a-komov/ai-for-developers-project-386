@@ -3,7 +3,12 @@ import type { FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { createApp } from './app.ts'
-import { createStore, type MeetingType } from './store.ts'
+import { SEED_MEETING_TYPES } from './seed.ts'
+import {
+  createStore,
+  type BookingInterval,
+  type MeetingType,
+} from './store.ts'
 
 const FIXED_NOW = () => Temporal.Instant.from('2026-12-11T09:00:00Z')
 
@@ -118,5 +123,198 @@ describe('GET /api/meeting-types', () => {
         (meetingType) => meetingType.id,
       ),
     ).toEqual(['short', 'early', 'late'])
+  })
+})
+
+type AvailabilityBody = {
+  meetingType: MeetingType
+  days: Array<{ date: string; slots: Array<{ start: string; end: string }> }>
+}
+
+async function getAvailability(
+  app: FastifyInstance,
+  id = 'intro',
+): Promise<AvailabilityBody> {
+  const response = await app.inject({
+    method: 'GET',
+    url: `/api/meeting-types/${id}/availability`,
+  })
+
+  expect(response.statusCode).toBe(200)
+  return response.json() as AvailabilityBody
+}
+
+function startAt(instant: string, bookings: BookingInterval[] = []) {
+  return startApp({
+    now: () => Temporal.Instant.from(instant),
+    store: createStore(SEED_MEETING_TYPES, bookings),
+  })
+}
+
+describe('GET /api/meeting-types/:id/availability', () => {
+  it('отдаёт 14 дней от московского сегодня и включает 14-й день', async () => {
+    const app = startApp({
+      now: () => Temporal.Instant.from('2026-12-11T05:00:00Z'),
+    })
+
+    const body = await getAvailability(app)
+
+    expect(body.meetingType.id).toBe('intro')
+    expect(body.days).toHaveLength(14)
+    expect(body.days.map((day) => day.date)).toEqual([
+      '2026-12-11',
+      '2026-12-12',
+      '2026-12-13',
+      '2026-12-14',
+      '2026-12-15',
+      '2026-12-16',
+      '2026-12-17',
+      '2026-12-18',
+      '2026-12-19',
+      '2026-12-20',
+      '2026-12-21',
+      '2026-12-22',
+      '2026-12-23',
+      '2026-12-24',
+    ])
+  })
+
+  it('берёт сегодняшнюю дату по Москве, а не по UTC', async () => {
+    const app = startApp({
+      now: () => Temporal.Instant.from('2026-12-10T21:30:00Z'),
+    })
+
+    const body = await getAvailability(app)
+
+    expect(body.days[0]?.date).toBe('2026-12-11')
+    expect(body.days.at(-1)?.date).toBe('2026-12-24')
+  })
+
+  it('ставит старты по сетке 30 минут и не заканчивает слот позже 18:00', async () => {
+    const app = startApp({
+      now: () => Temporal.Instant.from('2026-12-11T05:00:00Z'),
+    })
+
+    const { days } = await getAvailability(app)
+    const today = days[0]?.slots ?? []
+
+    expect(today).toHaveLength(18)
+    expect(today[0]).toEqual({
+      start: '2026-12-11T06:00:00Z',
+      end: '2026-12-11T06:30:00Z',
+    })
+    expect(today.at(-1)).toEqual({
+      start: '2026-12-11T14:30:00Z',
+      end: '2026-12-11T15:00:00Z',
+    })
+    expect(today.map((slot) => slot.start)).not.toContain(
+      '2026-12-11T15:00:00Z',
+    )
+
+    for (const slot of today) {
+      expect(
+        Temporal.Instant.from(slot.end)
+          .since(Temporal.Instant.from(slot.start))
+          .total('minutes'),
+      ).toBe(30)
+    }
+  })
+
+  it('считает слоты по длительности выбранного типа', async () => {
+    const store = createStore(
+      [
+        {
+          id: 'long',
+          name: 'Долгий',
+          description: 'Длительность 90 минут.',
+          durationMinutes: 90,
+        },
+      ],
+      [],
+    )
+    const longApp = startApp({
+      now: () => Temporal.Instant.from('2026-12-11T05:00:00Z'),
+      store,
+    })
+
+    const { days } = await getAvailability(longApp, 'long')
+    const today = days[0]?.slots ?? []
+
+    expect(today).toHaveLength(16)
+    expect(today.at(-1)).toEqual({
+      start: '2026-12-11T13:30:00Z',
+      end: '2026-12-11T15:00:00Z',
+    })
+  })
+
+  it('скрывает прошедшие и уже начавшиеся старты', async () => {
+    const app = startApp({
+      now: () => Temporal.Instant.from('2026-12-11T06:15:00Z'),
+    })
+
+    const { days } = await getAvailability(app)
+
+    expect(days[0]?.slots[0]?.start).toBe('2026-12-11T06:30:00Z')
+  })
+
+  it('отдаёт день без слотов пустым массивом, не убирая день из окна', async () => {
+    const app = startApp({
+      now: () => Temporal.Instant.from('2026-12-11T14:50:00Z'),
+    })
+
+    const body = await getAvailability(app)
+
+    expect(body.days).toHaveLength(14)
+    expect(body.days[0]).toEqual({ date: '2026-12-11', slots: [] })
+  })
+
+  it('исключает слоты, пересекающиеся с записью, но разрешает смежные', async () => {
+    const bookings: BookingInterval[] = [
+      {
+        meetingTypeId: 'consultation',
+        start: '2026-12-11T08:00:00Z',
+        end: '2026-12-11T08:30:00Z',
+      },
+    ]
+    const app = startAt('2026-12-11T05:00:00Z', bookings)
+
+    const { days } = await getAvailability(app)
+    const starts = (days[0]?.slots ?? []).map((slot) => slot.start)
+
+    expect(starts).not.toContain('2026-12-11T08:00:00Z')
+    expect(starts).toContain('2026-12-11T08:30:00Z')
+  })
+
+  it('блокирует частичные наложения для другого типа из общей занятости', async () => {
+    const bookings: BookingInterval[] = [
+      {
+        meetingTypeId: 'intro',
+        start: '2026-12-11T08:15:00Z',
+        end: '2026-12-11T08:45:00Z',
+      },
+    ]
+    const app = startAt('2026-12-11T05:00:00Z', bookings)
+
+    const { days } = await getAvailability(app, 'consultation')
+    const starts = (days[0]?.slots ?? []).map((slot) => slot.start)
+
+    expect(starts).not.toContain('2026-12-11T08:00:00Z')
+    expect(starts).not.toContain('2026-12-11T08:30:00Z')
+    expect(starts).not.toContain('2026-12-11T07:30:00Z')
+    expect(starts).toContain('2026-12-11T07:00:00Z')
+  })
+
+  it('возвращает 404 MEETING_TYPE_NOT_FOUND для неизвестного типа', async () => {
+    const app = startApp()
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/meeting-types/unknown/availability',
+    })
+
+    expect(response.statusCode).toBe(404)
+    expect(response.json()).toMatchObject({
+      error: { code: 'MEETING_TYPE_NOT_FOUND' },
+    })
   })
 })

@@ -16,6 +16,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MeetingTypeList'
+  /api/meeting-types/{id}/availability:
+    get:
+      operationId: Api_getMeetingTypeAvailability
+      description: Свободные слоты типа встречи на 14 дней; неизвестный тип — 404.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Availability'
+        '404':
+          description: Ответ для неизвестного типа встречи.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
   /api/owner:
     get:
       operationId: Api_getOwner
@@ -30,6 +53,59 @@ paths:
                 $ref: '#/components/schemas/OwnerProfile'
 components:
   schemas:
+    ApiError:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              description: Машиночитаемый код ошибки.
+            message:
+              type: string
+              description: Человекочитаемое сообщение.
+            fields:
+              type: object
+              additionalProperties:
+                type: string
+              description: Ошибки валидации по полям.
+          required:
+            - code
+            - message
+      description: Тело ошибки API.
+    Availability:
+      type: object
+      required:
+        - meetingType
+        - days
+      properties:
+        meetingType:
+          $ref: '#/components/schemas/MeetingType'
+          description: Тип встречи, для которого посчитаны слоты.
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/Day'
+          description: 'Окно записи: 14 дней по возрастанию, включая сегодняшний.'
+      description: Доступность типа встречи на всё окно записи.
+    Day:
+      type: object
+      required:
+        - date
+        - slots
+      properties:
+        date:
+          type: string
+          description: Московская календарная дата, `YYYY-MM-DD`.
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/Slot'
+          description: Свободные старты дня по возрастанию; пустой массив, если слотов нет.
+      description: Доступность одного календарного дня.
     MeetingType:
       type: object
       required:
@@ -93,3 +169,16 @@ components:
           format: int32
           description: Размер окна записи в календарных днях.
       description: Единственный владелец календаря и константы расписания для интерфейса.
+    Slot:
+      type: object
+      required:
+        - start
+        - end
+      properties:
+        start:
+          type: string
+          description: Начало слота, UTC ISO.
+        end:
+          type: string
+          description: Конец слота, UTC ISO.
+      description: 'Свободный слот: интервал `[start, end)` в UTC ISO.'

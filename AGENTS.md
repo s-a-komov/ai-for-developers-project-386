@@ -4,7 +4,7 @@
 
 Booking calendar SPA («Календарь звонков»): the owner publishes meeting types, a guest books a free slot. Product spec and Hexlet constraints live in `README.md`.
 
-The app now has a real Fastify server with an in-memory store: one process, no auth. The API contract is authored in TypeSpec (`spec/`), emitted to OpenAPI (`spec/openapi.yaml`) and generated into TypeScript types (`src/shared/api.types.ts`); both server and client use those types. `GET /api/owner` returns the owner profile and schedule constants, and `GET /api/meeting-types` lists the three seeded meeting types. `/book` shows the meeting-type list, and `/owner` shows the owner shell with the «Типы встреч» tab. Creating meeting types, availability/slots, booking, and owner meetings are later tickets and are not implemented yet.
+The app now has a real Fastify server with an in-memory store: one process, no auth. The API contract is authored in TypeSpec (`spec/`), emitted to OpenAPI (`spec/openapi.yaml`) and generated into TypeScript types (`src/shared/api.types.ts`); both server and client use those types. `GET /api/owner` returns the owner profile and schedule constants, `GET /api/meeting-types` lists the three seeded meeting types, and `GET /api/meeting-types/{id}/availability` returns 14 days of free slots computed in `Europe/Moscow`. `/book` shows the meeting-type list, `/book/:meetingTypeId` shows the 14-day calendar and slots, and `/owner` shows the owner shell with the «Типы встреч» tab. Creating meeting types, booking, and owner meetings are later tickets and are not implemented yet.
 
 ## Toolchain and commands
 
