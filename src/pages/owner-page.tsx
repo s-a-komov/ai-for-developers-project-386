@@ -1,4 +1,7 @@
+import { useState } from 'react'
+
 import { ApiErrorState, LoadingState } from '@/components/api-state'
+import { CreateMeetingTypeForm } from '@/components/owner/create-meeting-type-form'
 import { Badge } from '@/components/ui/badge'
 import {
   Card,
@@ -13,12 +16,29 @@ import {
   TabsTrigger,
 } from '@/components/ui/tabs'
 import { useAsyncData } from '@/hooks/use-async-data'
-import { getMeetingTypes, getOwner } from '@/lib/api'
+import { getMeetingTypes, getOwner, type MeetingType } from '@/lib/api'
 import { formatDuration } from '@/lib/format'
 
 export function OwnerPage() {
   const owner = useAsyncData(getOwner)
   const meetingTypes = useAsyncData(getMeetingTypes)
+  const [createdTypes, setCreatedTypes] = useState<MeetingType[]>([])
+
+  const loadedTypes =
+    meetingTypes.state.status === 'success' ? meetingTypes.state.data : []
+  const typesById = new Map<string, MeetingType>()
+
+  for (const meetingType of loadedTypes) {
+    typesById.set(meetingType.id, meetingType)
+  }
+
+  for (const meetingType of createdTypes) {
+    typesById.set(meetingType.id, meetingType)
+  }
+
+  const allTypes = [...typesById.values()].sort(
+    (left, right) => left.durationMinutes - right.durationMinutes,
+  )
 
   return (
     <div className="space-y-8">
@@ -38,11 +58,29 @@ export function OwnerPage() {
         </TabsList>
 
         <TabsContent value="types" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <h2 className="font-heading text-2xl font-semibold tracking-tight">
+                Новый тип встречи
+              </h2>
+            </CardHeader>
+            <CardContent>
+              <CreateMeetingTypeForm
+                onCreated={(meetingType) =>
+                  setCreatedTypes((current) => [...current, meetingType])
+                }
+              />
+            </CardContent>
+          </Card>
+
           <h2 className="font-heading text-2xl font-semibold tracking-tight">
             Все типы
           </h2>
 
-          {meetingTypes.state.status === 'loading' ? <LoadingState /> : null}
+          {meetingTypes.state.status === 'loading' &&
+          allTypes.length === 0 ? (
+            <LoadingState />
+          ) : null}
 
           {meetingTypes.state.status === 'error' ? (
             <ApiErrorState
@@ -52,16 +90,15 @@ export function OwnerPage() {
           ) : null}
 
           {meetingTypes.state.status === 'success' &&
-          meetingTypes.state.data.length === 0 ? (
+          allTypes.length === 0 ? (
             <p className="py-10 text-center text-muted-foreground">
               Типов встреч пока нет. Создайте первый.
             </p>
           ) : null}
 
-          {meetingTypes.state.status === 'success' &&
-          meetingTypes.state.data.length > 0 ? (
+          {allTypes.length > 0 ? (
             <ul className="grid gap-3 sm:grid-cols-2">
-              {meetingTypes.state.data.map((meetingType) => (
+              {allTypes.map((meetingType) => (
                 <li key={meetingType.id}>
                   <Card>
                     <CardHeader>

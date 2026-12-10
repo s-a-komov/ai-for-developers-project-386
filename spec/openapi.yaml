@@ -16,6 +16,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MeetingTypeList'
+    post:
+      operationId: Api_createMeetingType
+      description: Создаёт тип встречи.
+      parameters: []
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingType'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMeetingTypeRequest'
   /api/meeting-types/{id}/availability:
     get:
       operationId: Api_getMeetingTypeAvailability
@@ -38,7 +67,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiError'
+                $ref: '#/components/schemas/ApiErrorResponse'
   /api/owner:
     get:
       operationId: Api_getOwner
@@ -56,26 +85,29 @@ components:
     ApiError:
       type: object
       required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: Машинный код ошибки.
+        message:
+          type: string
+          description: Сообщение для пользователя.
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+          description: 'Ошибки по полям формы: имя поля → сообщение.'
+      description: Ошибка API.
+    ApiErrorResponse:
+      type: object
+      required:
         - error
       properties:
         error:
-          type: object
-          properties:
-            code:
-              type: string
-              description: Машиночитаемый код ошибки.
-            message:
-              type: string
-              description: Человекочитаемое сообщение.
-            fields:
-              type: object
-              additionalProperties:
-                type: string
-              description: Ошибки валидации по полям.
-          required:
-            - code
-            - message
-      description: Тело ошибки API.
+          $ref: '#/components/schemas/ApiError'
+      description: Тело ответа с ошибкой.
     Availability:
       type: object
       required:
@@ -91,6 +123,28 @@ components:
             $ref: '#/components/schemas/Day'
           description: 'Окно записи: 14 дней по возрастанию, включая сегодняшний.'
       description: Доступность типа встречи на всё окно записи.
+    CreateMeetingTypeRequest:
+      type: object
+      required:
+        - id
+        - name
+        - description
+        - durationMinutes
+      properties:
+        id:
+          type: string
+          description: 'URL-safe идентификатор: строчные латинские буквы, цифры и дефис, 1–64 символа.'
+        name:
+          type: string
+          description: Название, 1–80 символов; уникально без учёта регистра.
+        description:
+          type: string
+          description: Описание, 1–500 символов.
+        durationMinutes:
+          type: integer
+          format: int32
+          description: 'Длительность в минутах: 15–180, кратно 15.'
+      description: Тело запроса на создание типа встречи.
     Day:
       type: object
       required:

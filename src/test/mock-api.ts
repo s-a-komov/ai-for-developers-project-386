@@ -50,6 +50,8 @@ export interface MockApiOptions {
   availability?: AvailabilityOption
   /** Сколько первых запросов доступности завершить ошибкой. */
   availabilityFailures?: number
+  /** POST /api/meeting-types никогда не завершится (для проверки ожидания). */
+  createPending?: boolean
 }
 
 const AVAILABILITY_START = '2026-12-11'
@@ -119,6 +121,19 @@ function jsonResponse(body: unknown, status = 200): Response {
   } as Response
 }
 
+function conflictResponse(field: 'id' | 'name', message: string): Response {
+  return jsonResponse(
+    {
+      error: {
+        code: 'MEETING_TYPE_EXISTS',
+        message,
+        fields: { [field]: message },
+      },
+    },
+    409,
+  )
+}
+
 function requestUrl(input: RequestInfo | URL): string {
   if (typeof input === 'string') {
     return input
@@ -134,72 +149,115 @@ function requestUrl(input: RequestInfo | URL): string {
 /** Мокает `fetch` на публичные эндпоинты API. */
 export function mockApi(options: MockApiOptions = {}) {
   const owner = options.owner ?? OWNER_FIXTURE
-  const meetingTypes = options.meetingTypes ?? MEETING_TYPES_FIXTURE
+  const meetingTypesOption = options.meetingTypes ?? MEETING_TYPES_FIXTURE
+  const meetingTypes = Array.isArray(meetingTypesOption)
+    ? [...meetingTypesOption]
+    : []
+  const meetingTypesMode = Array.isArray(meetingTypesOption)
+    ? 'list'
+    : meetingTypesOption
   const availability = options.availability ?? AVAILABILITY_FIXTURE
   let failures = options.meetingTypesFailures ?? 0
   let availabilityFailures = options.availabilityFailures ?? 0
 
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-    const url = requestUrl(input)
+  const fetchMock = vi.fn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = requestUrl(input)
 
-    if (url.endsWith('/api/owner')) {
-      return owner === 'error' ? jsonResponse({}, 500) : jsonResponse(owner)
-    }
-
-    if (url.endsWith('/api/meeting-types')) {
-      if (failures > 0) {
-        failures -= 1
-        return jsonResponse({}, 500)
+      if (url.endsWith('/api/owner')) {
+        return owner === 'error' ? jsonResponse({}, 500) : jsonResponse(owner)
       }
 
-      if (meetingTypes === 'error') {
-        return jsonResponse({}, 500)
+      if (
+        url.endsWith('/api/meeting-types') &&
+        init?.method === 'POST'
+      ) {
+        if (options.createPending) {
+          return new Promise<Response>(() => {})
+        }
+
+        const payload = JSON.parse(String(init.body)) as MeetingType
+        const id = payload.id.trim()
+        const name = payload.name.trim()
+
+        if (meetingTypes.some((meetingType) => meetingType.id === id)) {
+          return conflictResponse('id', 'Такой идентификатор уже занят')
+        }
+
+        if (
+          meetingTypes.some(
+            (meetingType) =>
+              meetingType.name.trim().toLowerCase() === name.toLowerCase(),
+          )
+        ) {
+          return conflictResponse('name', 'Тип с таким названием уже есть')
+        }
+
+        const created: MeetingType = {
+          id,
+          name,
+          description: payload.description.trim(),
+          durationMinutes: payload.durationMinutes,
+        }
+        meetingTypes.push(created)
+
+        return jsonResponse(created, 201)
       }
 
-      if (meetingTypes === 'pending') {
-        return new Promise<Response>(() => {})
+      if (url.endsWith('/api/meeting-types')) {
+        if (failures > 0) {
+          failures -= 1
+          return jsonResponse({}, 500)
+        }
+
+        if (meetingTypesMode === 'error') {
+          return jsonResponse({}, 500)
+        }
+
+        if (meetingTypesMode === 'pending') {
+          return new Promise<Response>(() => {})
+        }
+
+        return jsonResponse({ meetingTypes })
       }
 
-      return jsonResponse({ meetingTypes })
-    }
+      const availabilityMatch =
+        /\/api\/meeting-types\/([^/]+)\/availability$/.exec(url)
 
-    const availabilityMatch = /\/api\/meeting-types\/([^/]+)\/availability$/.exec(
-      url,
-    )
+      if (availabilityMatch) {
+        const id = decodeURIComponent(availabilityMatch[1] ?? '')
 
-    if (availabilityMatch) {
-      const id = decodeURIComponent(availabilityMatch[1] ?? '')
+        if (availabilityFailures > 0) {
+          availabilityFailures -= 1
+          return jsonResponse({}, 500)
+        }
 
-      if (availabilityFailures > 0) {
-        availabilityFailures -= 1
-        return jsonResponse({}, 500)
-      }
+        if (availability === 'error') {
+          return jsonResponse({}, 500)
+        }
 
-      if (availability === 'error') {
-        return jsonResponse({}, 500)
-      }
+        if (availability === 'pending') {
+          return new Promise<Response>(() => {})
+        }
 
-      if (availability === 'pending') {
-        return new Promise<Response>(() => {})
-      }
-
-      if (availability === 'not-found' || availability.meetingType.id !== id) {
-        return jsonResponse(
-          {
-            error: {
-              code: 'MEETING_TYPE_NOT_FOUND',
-              message: 'Тип встречи не найден.',
+        if (availability === 'not-found' || availability.meetingType.id !== id) {
+          return jsonResponse(
+            {
+              error: {
+                code: 'MEETING_TYPE_NOT_FOUND',
+                message: 'Тип встречи не найден.',
+              },
             },
-          },
-          404,
-        )
+            404,
+          )
+        }
+
+        return jsonResponse(availability)
       }
 
-      return jsonResponse(availability)
-    }
-
-    throw new Error(`Unexpected request: ${url}`)
-  })
+      throw new Error(`Unexpected request: ${url}`)
+    },
+  )
 
   vi.stubGlobal('fetch', fetchMock)
 
