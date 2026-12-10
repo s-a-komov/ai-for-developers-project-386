@@ -1,9 +1,17 @@
 import { Outlet } from 'react-router'
 
 import { AppHeader } from '@/components/layout/app-header'
-import { OWNER } from '@/data/mock'
+import { useAsyncData } from '@/hooks/use-async-data'
+import { getOwner } from '@/lib/api'
 
 export function AppLayout() {
+  const owner = useAsyncData(getOwner)
+
+  const ownerLabel =
+    owner.state.status === 'success'
+      ? `${owner.state.data.name} · ${owner.state.data.timezone}`
+      : 'Календарь звонков'
+
   return (
     <div className="flex min-h-svh flex-col">
       <AppHeader />
@@ -14,9 +22,7 @@ export function AppLayout() {
 
       <footer className="border-t">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-muted-foreground">
-          <span>
-            {OWNER.name} · {OWNER.timezone}
-          </span>
+          <span>{ownerLabel}</span>
           <span>Учебный проект Хекслета</span>
         </div>
       </footer>
