@@ -49,6 +49,38 @@ model MeetingTypeList {
   meetingTypes: MeetingType[];
 }
 
+/** Тело запроса на создание типа встречи. */
+model CreateMeetingTypeRequest {
+  /** URL-safe идентификатор: строчные латинские буквы, цифры и дефис, 1–64 символа. */
+  id: string;
+
+  /** Название, 1–80 символов; уникально без учёта регистра. */
+  name: string;
+
+  /** Описание, 1–500 символов. */
+  description: string;
+
+  /** Длительность в минутах: 15–180, кратно 15. */
+  durationMinutes: int32;
+}
+
+/** Ошибка API. */
+model ApiError {
+  /** Машинный код ошибки. */
+  code: string;
+
+  /** Сообщение для пользователя. */
+  message: string;
+
+  /** Ошибки по полям формы: имя поля → сообщение. */
+  fields?: Record<string>;
+}
+
+/** Тело ответа с ошибкой. */
+model ApiErrorResponse {
+  error: ApiError;
+}
+
 @route("/api")
 namespace Api {
   /** Профиль единственного владельца и константы расписания. */
@@ -60,4 +92,20 @@ namespace Api {
   @get
   @route("/meeting-types")
   op listMeetingTypes(): MeetingTypeList;
+
+  /** Создаёт тип встречи. */
+  @post
+  @route("/meeting-types")
+  op createMeetingType(
+    @body body: CreateMeetingTypeRequest,
+  ): {
+    @statusCode statusCode: 201;
+    @body body: MeetingType;
+  } | {
+    @statusCode statusCode: 400;
+    @body body: ApiErrorResponse;
+  } | {
+    @statusCode statusCode: 409;
+    @body body: ApiErrorResponse;
+  };
 }

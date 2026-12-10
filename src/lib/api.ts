@@ -3,15 +3,48 @@ import type { components } from '@/shared/api.types'
 export type OwnerProfile = components['schemas']['OwnerProfile']
 export type MeetingType = components['schemas']['MeetingType']
 export type MeetingTypeList = components['schemas']['MeetingTypeList']
+export type CreateMeetingTypeRequest =
+  components['schemas']['CreateMeetingTypeRequest']
+
+type ApiErrorBody = components['schemas']['ApiErrorResponse']
+
+export interface ApiErrorDetails {
+  code?: string
+  message?: string
+  fields?: Record<string, string>
+}
 
 export class ApiError extends Error {
   readonly status: number
+  readonly code?: string
+  readonly fields?: Record<string, string>
 
-  constructor(status: number) {
-    super(`API request failed with status ${status}`)
+  constructor(status: number, details: ApiErrorDetails = {}) {
+    super(details.message ?? `API request failed with status ${status}`)
     this.name = 'ApiError'
     this.status = status
+    this.code = details.code
+    this.fields = details.fields
   }
+}
+
+async function readError(response: Response): Promise<ApiErrorDetails> {
+  try {
+    const body = (await response.json()) as Partial<ApiErrorBody>
+    const error = body.error
+
+    if (error) {
+      return {
+        code: error.code,
+        message: error.message,
+        fields: error.fields,
+      }
+    }
+  } catch {
+    // Тело ошибки может быть не JSON: оставляем только статус.
+  }
+
+  return {}
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -21,7 +54,24 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   })
 
   if (!response.ok) {
-    throw new ApiError(response.status)
+    throw new ApiError(response.status, await readError(response))
+  }
+
+  return (await response.json()) as T
+}
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  })
+
+  if (!response.ok) {
+    throw new ApiError(response.status, await readError(response))
   }
 
   return (await response.json()) as T
@@ -36,4 +86,10 @@ export async function getMeetingTypes(
 ): Promise<MeetingType[]> {
   const response = await getJson<MeetingTypeList>('/api/meeting-types', signal)
   return response.meetingTypes
+}
+
+export function createMeetingType(
+  input: CreateMeetingTypeRequest,
+): Promise<MeetingType> {
+  return postJson<MeetingType>('/api/meeting-types', input)
 }

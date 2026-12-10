@@ -40,6 +40,8 @@ export interface MockApiOptions {
   meetingTypes?: MeetingTypesOption
   /** Сколько первых запросов списка завершить ошибкой (для проверки «Повторить»). */
   meetingTypesFailures?: number
+  /** POST /api/meeting-types никогда не завершится (для проверки ожидания). */
+  createPending?: boolean
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -48,6 +50,19 @@ function jsonResponse(body: unknown, status = 200): Response {
     status,
     json: async () => body,
   } as Response
+}
+
+function conflictResponse(field: 'id' | 'name', message: string): Response {
+  return jsonResponse(
+    {
+      error: {
+        code: 'MEETING_TYPE_EXISTS',
+        message,
+        fields: { [field]: message },
+      },
+    },
+    409,
+  )
 }
 
 function requestUrl(input: RequestInfo | URL): string {
@@ -65,35 +80,79 @@ function requestUrl(input: RequestInfo | URL): string {
 /** Мокает `fetch` на публичные эндпоинты API. */
 export function mockApi(options: MockApiOptions = {}) {
   const owner = options.owner ?? OWNER_FIXTURE
-  const meetingTypes = options.meetingTypes ?? MEETING_TYPES_FIXTURE
+  const meetingTypesOption = options.meetingTypes ?? MEETING_TYPES_FIXTURE
+  const meetingTypes = Array.isArray(meetingTypesOption)
+    ? [...meetingTypesOption]
+    : []
+  const meetingTypesMode = Array.isArray(meetingTypesOption)
+    ? 'list'
+    : meetingTypesOption
   let failures = options.meetingTypesFailures ?? 0
 
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-    const url = requestUrl(input)
+  const fetchMock = vi.fn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = requestUrl(input)
 
-    if (url.endsWith('/api/owner')) {
-      return owner === 'error' ? jsonResponse({}, 500) : jsonResponse(owner)
-    }
-
-    if (url.endsWith('/api/meeting-types')) {
-      if (failures > 0) {
-        failures -= 1
-        return jsonResponse({}, 500)
+      if (url.endsWith('/api/owner')) {
+        return owner === 'error' ? jsonResponse({}, 500) : jsonResponse(owner)
       }
 
-      if (meetingTypes === 'error') {
-        return jsonResponse({}, 500)
+      if (
+        url.endsWith('/api/meeting-types') &&
+        init?.method === 'POST'
+      ) {
+        if (options.createPending) {
+          return new Promise<Response>(() => {})
+        }
+
+        const payload = JSON.parse(String(init.body)) as MeetingType
+        const id = payload.id.trim()
+        const name = payload.name.trim()
+
+        if (meetingTypes.some((meetingType) => meetingType.id === id)) {
+          return conflictResponse('id', 'Такой идентификатор уже занят')
+        }
+
+        if (
+          meetingTypes.some(
+            (meetingType) =>
+              meetingType.name.trim().toLowerCase() === name.toLowerCase(),
+          )
+        ) {
+          return conflictResponse('name', 'Тип с таким названием уже есть')
+        }
+
+        const created: MeetingType = {
+          id,
+          name,
+          description: payload.description.trim(),
+          durationMinutes: payload.durationMinutes,
+        }
+        meetingTypes.push(created)
+
+        return jsonResponse(created, 201)
       }
 
-      if (meetingTypes === 'pending') {
-        return new Promise<Response>(() => {})
+      if (url.endsWith('/api/meeting-types')) {
+        if (failures > 0) {
+          failures -= 1
+          return jsonResponse({}, 500)
+        }
+
+        if (meetingTypesMode === 'error') {
+          return jsonResponse({}, 500)
+        }
+
+        if (meetingTypesMode === 'pending') {
+          return new Promise<Response>(() => {})
+        }
+
+        return jsonResponse({ meetingTypes })
       }
 
-      return jsonResponse({ meetingTypes })
-    }
-
-    throw new Error(`Unexpected request: ${url}`)
-  })
+      throw new Error(`Unexpected request: ${url}`)
+    },
+  )
 
   vi.stubGlobal('fetch', fetchMock)
 

@@ -14,7 +14,8 @@ export interface paths {
         /** @description Типы встреч по возрастанию длительности, при равенстве — по созданию. */
         get: operations["Api_listMeetingTypes"];
         put?: never;
-        post?: never;
+        /** @description Создаёт тип встречи. */
+        post: operations["Api_createMeetingType"];
         delete?: never;
         options?: never;
         head?: never;
@@ -42,6 +43,35 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Ошибка API. */
+        ApiError: {
+            /** @description Машинный код ошибки. */
+            code: string;
+            /** @description Сообщение для пользователя. */
+            message: string;
+            /** @description Ошибки по полям формы: имя поля → сообщение. */
+            fields?: {
+                [key: string]: string;
+            };
+        };
+        /** @description Тело ответа с ошибкой. */
+        ApiErrorResponse: {
+            error: components["schemas"]["ApiError"];
+        };
+        /** @description Тело запроса на создание типа встречи. */
+        CreateMeetingTypeRequest: {
+            /** @description URL-safe идентификатор: строчные латинские буквы, цифры и дефис, 1–64 символа. */
+            id: string;
+            /** @description Название, 1–80 символов; уникально без учёта регистра. */
+            name: string;
+            /** @description Описание, 1–500 символов. */
+            description: string;
+            /**
+             * Format: int32
+             * @description Длительность в минутах: 15–180, кратно 15.
+             */
+            durationMinutes: number;
+        };
         /** @description Формат встречи, опубликованный владельцем. */
         MeetingType: {
             /** @description URL-safe идентификатор, заданный владельцем. */
@@ -106,6 +136,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeetingTypeList"];
+                };
+            };
+        };
+    };
+    Api_createMeetingType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMeetingTypeRequest"];
+            };
+        };
+        responses: {
+            /** @description The request has succeeded and a new resource has been created as a result. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingType"];
+                };
+            };
+            /** @description The server could not understand the request due to invalid syntax. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The request conflicts with the current state of the server. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
         };
