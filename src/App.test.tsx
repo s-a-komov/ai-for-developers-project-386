@@ -1,17 +1,30 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import App from '@/App'
+import {
+  MEETING_TYPES_FIXTURE,
+  mockApi,
+  OWNER_FIXTURE,
+} from '@/test/mock-api'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+function renderAt(path: string) {
+  window.history.pushState({}, '', path)
+  return render(<App />)
+}
 
 describe('smoke', () => {
   beforeEach(() => {
-    window.history.pushState({}, '', '/')
+    mockApi()
   })
 
   it('поднимается и отвечает: рендерит лендинг и ведёт на запись', () => {
-    render(<App />)
+    renderAt('/')
 
     expect(
       screen.getByRole('heading', {
@@ -34,48 +47,146 @@ describe('smoke', () => {
       expect(link).toHaveAttribute('href', '/book')
     }
   })
+})
 
-  it('показывает заглушку страницы записи', async () => {
-    window.history.pushState({}, '', '/book')
-
-    render(<App />)
-
-    expect(
-      await screen.findByRole('heading', {
-        level: 1,
-        name: 'Страница записи в разработке',
-      }),
-    ).toBeInTheDocument()
-
-    expect(
-      screen.getByRole('link', { name: /на главную/i }),
-    ).toHaveAttribute('href', '/')
-  })
-
-  it('показывает заглушку кабинета владельца', async () => {
-    window.history.pushState({}, '', '/owner')
-
-    render(<App />)
+describe('/book', () => {
+  it('показывает типы встреч с описанием и длительностью', async () => {
+    mockApi()
+    renderAt('/book')
 
     expect(
       await screen.findByRole('heading', {
         level: 1,
-        name: 'Кабинет владельца в разработке',
+        name: 'Выберите тип встречи',
       }),
     ).toBeInTheDocument()
 
     expect(
       screen.getByText(
-        'Управление типами встреч и предстоящими встречами появится на следующем этапе.',
+        'Свободные слоты на 14 дней вперёд. Регистрация не нужна.',
       ),
     ).toBeInTheDocument()
 
-    expect(
-      screen.getByRole('link', { name: /на главную/i }),
-    ).toHaveAttribute('href', '/')
+    const names = await screen.findAllByRole('heading', { level: 2 })
+    expect(names.map((heading) => heading.textContent)).toEqual([
+      'Знакомство',
+      'Консультация',
+      'Разбор задачи',
+    ])
 
     expect(
-      screen.queryByRole('tab', { name: 'Типы встреч' }),
-    ).not.toBeInTheDocument()
+      screen.getByText(
+        'Короткий созвон, чтобы обсудить задачу и понять, подходим ли мы друг другу.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Подробная консультация по вашему вопросу.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Глубокий разбор задачи с планом дальнейших шагов.'),
+    ).toBeInTheDocument()
+
+    expect(screen.getByText('30 минут')).toBeInTheDocument()
+    expect(screen.getByText('60 минут')).toBeInTheDocument()
+    expect(screen.getByText('90 минут')).toBeInTheDocument()
+
+    const bookingLinks = screen.getAllByRole('link', {
+      name: 'Выбрать время',
+    })
+    expect(bookingLinks).toHaveLength(3)
+    expect(bookingLinks.map((link) => link.getAttribute('href'))).toEqual([
+      '/book/intro',
+      '/book/consultation',
+      '/book/deep-dive',
+    ])
+  })
+
+  it('показывает загрузку, пока типы не пришли', async () => {
+    mockApi({ meetingTypes: 'pending' })
+    renderAt('/book')
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Загрузка…')
+  })
+
+  it('показывает пустое состояние, когда типов нет', async () => {
+    mockApi({ meetingTypes: [] })
+    renderAt('/book')
+
+    expect(
+      await screen.findByText('Пока нет доступных типов встреч.'),
+    ).toBeInTheDocument()
+  })
+
+  it('показывает ошибку и повторяет запрос по кнопке «Повторить»', async () => {
+    mockApi({ meetingTypesFailures: 1 })
+    renderAt('/book')
+
+    expect(
+      await screen.findByText('Не удалось загрузить типы встреч.'),
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Знакомство' }),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('/owner', () => {
+  it('показывает имя владельца, вкладки и типы встреч', async () => {
+    mockApi()
+    renderAt('/owner')
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Кабинет владельца',
+      }),
+    ).toBeInTheDocument()
+
+    expect(await screen.findByText(OWNER_FIXTURE.name)).toBeInTheDocument()
+
+    expect(screen.getByRole('tab', { name: 'Типы встреч' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('tab', { name: 'Предстоящие встречи' }),
+    ).toBeInTheDocument()
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Все типы' }),
+    ).toBeInTheDocument()
+
+    const names = await screen.findAllByRole('heading', { level: 3 })
+    expect(names.map((heading) => heading.textContent)).toEqual(
+      MEETING_TYPES_FIXTURE.map((meetingType) => meetingType.name),
+    )
+  })
+
+  it('показывает заглушку на вкладке предстоящих встреч', async () => {
+    mockApi()
+    renderAt('/owner')
+
+    fireEvent.mouseDown(
+      await screen.findByRole('tab', { name: 'Предстоящие встречи' }),
+    )
+
+    expect(
+      await screen.findByText(
+        'Предстоящие встречи появятся на следующем этапе.',
+      ),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('футер', () => {
+  it('берёт имя владельца из GET /api/owner', async () => {
+    mockApi({
+      owner: { ...OWNER_FIXTURE, name: 'Тестовый Владелец' },
+    })
+    renderAt('/')
+
+    expect(
+      await screen.findByText('Тестовый Владелец · Europe/Moscow'),
+    ).toBeInTheDocument()
   })
 })

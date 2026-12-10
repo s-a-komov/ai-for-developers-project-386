@@ -20,19 +20,28 @@ description = "Install Node.js dependencies"
 run = "pnpm install --frozen-lockfile"
 
 [tasks.setup]
-description = "Install dependencies and Git hooks"
+description = "Install dependencies, Git hooks and Playwright browsers"
 run = [
   { task = "install" },
   { task = "hooks:install" },
+  { task = "playwright:install" },
 ]
 
 [tasks."hooks:install"]
 description = "Install Git hooks with hk"
 run = "hk install --mise"
 
+[tasks."playwright:install"]
+description = "Install the Chromium browser for Playwright"
+run = "pnpm exec playwright install chromium"
+
 [tasks.dev]
 description = "Start the Vite dev server in the foreground"
 run = "pnpm dev --host 127.0.0.1 --port 5173 --strictPort"
+
+[tasks."dev:server"]
+description = "Start the Fastify API server in watch mode"
+run = "pnpm dev:server"
 
 [tasks.build]
 description = "Type-check and build for production"
@@ -47,16 +56,54 @@ description = "Type-check the project"
 run = "pnpm typecheck"
 
 [tasks.test]
-description = "Run the Vitest smoke test"
+description = "Run API and UI tests"
 run = "pnpm test"
 
+[tasks."test:api"]
+description = "Run HTTP API tests through Fastify inject"
+run = "pnpm test:api"
+
+[tasks."test:ui"]
+description = "Run UI tests with mocked fetch"
+run = "pnpm test:ui"
+
+[tasks."test:browser"]
+description = "Run the Playwright browser smoke test"
+run = "pnpm test:e2e"
+
+[tasks."contract:compile"]
+description = "Compile TypeSpec into spec/openapi.yaml"
+run = "pnpm contract:compile"
+
+[tasks."contract:check"]
+description = "Compile TypeSpec and check OpenAPI/TS drift"
+run = [
+  { task = "contract:compile" },
+  "git diff --exit-code -- spec/openapi.yaml",
+  "pnpm contract:check",
+]
+
 [tasks.check]
-description = "Lint, type-check and test the project"
+description = "Full gate: contract, lint, typecheck, API, UI and browser tests"
 run = [
   { task = "install" },
+  { task = "contract:check" },
   { task = "lint" },
   { task = "typecheck" },
-  { task = "test" },
+  { task = "test:api" },
+  { task = "test:ui" },
+  { task = "test:browser" },
+]
+
+[tasks."check:fast"]
+description = "Full gate without the browser smoke test"
+run = [
+  { task = "install" },
+  { task = "contract:check" },
+  { task = "lint" },
+  { task = "typecheck" },
+  { task = "test:api" },
+  { task = "test:ui" },
 ]
 
 [daemons.vite]
