@@ -1,6 +1,11 @@
 import { vi } from 'vitest'
 
-import type { MeetingType, OwnerProfile } from '@/lib/api'
+import type {
+  Availability,
+  MeetingType,
+  OwnerProfile,
+  Slot,
+} from '@/lib/api'
 
 export const OWNER_FIXTURE: OwnerProfile = {
   name: 'Алексей Смирнов',
@@ -35,11 +40,75 @@ export const MEETING_TYPES_FIXTURE: MeetingType[] = [
 
 type MeetingTypesOption = MeetingType[] | 'error' | 'pending'
 
+type AvailabilityOption = Availability | 'error' | 'pending' | 'not-found'
+
 export interface MockApiOptions {
   owner?: OwnerProfile | 'error'
   meetingTypes?: MeetingTypesOption
   /** Сколько первых запросов списка завершить ошибкой (для проверки «Повторить»). */
   meetingTypesFailures?: number
+  availability?: AvailabilityOption
+  /** Сколько первых запросов доступности завершить ошибкой. */
+  availabilityFailures?: number
+}
+
+const AVAILABILITY_START = '2026-12-11'
+
+function pad(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+function addDays(date: string, days: number): string {
+  const value = new Date(`${date}T00:00:00Z`)
+  value.setUTCDate(value.getUTCDate() + days)
+  return value.toISOString().slice(0, 10)
+}
+
+function slot(
+  date: string,
+  hours: number,
+  minutes: number,
+  durationMinutes: number,
+): Slot {
+  const start = new Date(
+    `${date}T${pad(hours)}:${pad(minutes)}:00+03:00`,
+  )
+  const end = new Date(start.getTime() + durationMinutes * 60_000)
+
+  return { start: start.toISOString(), end: end.toISOString() }
+}
+
+const INTRO = MEETING_TYPES_FIXTURE[0] as MeetingType
+
+/** 14 дней с 2026-12-11: слоты сегодня и на третий день. */
+export const AVAILABILITY_FIXTURE: Availability = {
+  meetingType: INTRO,
+  days: Array.from({ length: 14 }, (_, index) => {
+    const date = addDays(AVAILABILITY_START, index)
+
+    if (index === 0) {
+      return {
+        date,
+        slots: [
+          slot(date, 9, 0, 30),
+          slot(date, 9, 30, 30),
+          slot(date, 10, 0, 30),
+        ],
+      }
+    }
+
+    if (index === 2) {
+      return { date, slots: [slot(date, 12, 0, 30), slot(date, 12, 30, 30)] }
+    }
+
+    return { date, slots: [] }
+  }),
+}
+
+/** То же окно, но без единого свободного слота. */
+export const EMPTY_AVAILABILITY_FIXTURE: Availability = {
+  meetingType: INTRO,
+  days: AVAILABILITY_FIXTURE.days.map((day) => ({ ...day, slots: [] })),
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -66,7 +135,9 @@ function requestUrl(input: RequestInfo | URL): string {
 export function mockApi(options: MockApiOptions = {}) {
   const owner = options.owner ?? OWNER_FIXTURE
   const meetingTypes = options.meetingTypes ?? MEETING_TYPES_FIXTURE
+  const availability = options.availability ?? AVAILABILITY_FIXTURE
   let failures = options.meetingTypesFailures ?? 0
+  let availabilityFailures = options.availabilityFailures ?? 0
 
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = requestUrl(input)
@@ -90,6 +161,41 @@ export function mockApi(options: MockApiOptions = {}) {
       }
 
       return jsonResponse({ meetingTypes })
+    }
+
+    const availabilityMatch = /\/api\/meeting-types\/([^/]+)\/availability$/.exec(
+      url,
+    )
+
+    if (availabilityMatch) {
+      const id = decodeURIComponent(availabilityMatch[1] ?? '')
+
+      if (availabilityFailures > 0) {
+        availabilityFailures -= 1
+        return jsonResponse({}, 500)
+      }
+
+      if (availability === 'error') {
+        return jsonResponse({}, 500)
+      }
+
+      if (availability === 'pending') {
+        return new Promise<Response>(() => {})
+      }
+
+      if (availability === 'not-found' || availability.meetingType.id !== id) {
+        return jsonResponse(
+          {
+            error: {
+              code: 'MEETING_TYPE_NOT_FOUND',
+              message: 'Тип встречи не найден.',
+            },
+          },
+          404,
+        )
+      }
+
+      return jsonResponse(availability)
     }
 
     throw new Error(`Unexpected request: ${url}`)

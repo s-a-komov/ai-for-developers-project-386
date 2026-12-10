@@ -49,6 +49,53 @@ model MeetingTypeList {
   meetingTypes: MeetingType[];
 }
 
+/** Свободный слот: интервал `[start, end)` в UTC ISO. */
+model Slot {
+  /** Начало слота, UTC ISO. */
+  start: string;
+
+  /** Конец слота, UTC ISO. */
+  end: string;
+}
+
+/** Доступность одного календарного дня. */
+model Day {
+  /** Московская календарная дата, `YYYY-MM-DD`. */
+  date: string;
+
+  /** Свободные старты дня по возрастанию; пустой массив, если слотов нет. */
+  slots: Slot[];
+}
+
+/** Доступность типа встречи на всё окно записи. */
+model Availability {
+  /** Тип встречи, для которого посчитаны слоты. */
+  meetingType: MeetingType;
+
+  /** Окно записи: 14 дней по возрастанию, включая сегодняшний. */
+  days: Day[];
+}
+
+/** Тело ошибки API. */
+model ApiError {
+  error: {
+    /** Машиночитаемый код ошибки. */
+    code: string;
+
+    /** Человекочитаемое сообщение. */
+    message: string;
+
+    /** Ошибки валидации по полям. */
+    fields?: Record<string>;
+  };
+}
+
+/** Ответ для неизвестного типа встречи. */
+model MeetingTypeNotFound {
+  @statusCode statusCode: 404;
+  @body body: ApiError;
+}
+
 @route("/api")
 namespace Api {
   /** Профиль единственного владельца и константы расписания. */
@@ -60,4 +107,9 @@ namespace Api {
   @get
   @route("/meeting-types")
   op listMeetingTypes(): MeetingTypeList;
+
+  /** Свободные слоты типа встречи на 14 дней; неизвестный тип — 404. */
+  @get
+  @route("/meeting-types/{id}/availability")
+  op getMeetingTypeAvailability(@path id: string): Availability | MeetingTypeNotFound;
 }

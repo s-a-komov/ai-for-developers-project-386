@@ -3,6 +3,9 @@ import type { components } from '@/shared/api.types'
 export type OwnerProfile = components['schemas']['OwnerProfile']
 export type MeetingType = components['schemas']['MeetingType']
 export type MeetingTypeList = components['schemas']['MeetingTypeList']
+export type Availability = components['schemas']['Availability']
+export type Day = components['schemas']['Day']
+export type Slot = components['schemas']['Slot']
 
 export class ApiError extends Error {
   readonly status: number
@@ -36,4 +39,14 @@ export async function getMeetingTypes(
 ): Promise<MeetingType[]> {
   const response = await getJson<MeetingTypeList>('/api/meeting-types', signal)
   return response.meetingTypes
+}
+
+export function getAvailability(
+  meetingTypeId: string,
+  signal?: AbortSignal,
+): Promise<Availability> {
+  return getJson<Availability>(
+    `/api/meeting-types/${encodeURIComponent(meetingTypeId)}/availability`,
+    signal,
+  )
 }

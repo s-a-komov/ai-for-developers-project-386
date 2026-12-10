@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/meeting-types/{id}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Свободные слоты типа встречи на 14 дней; неизвестный тип — 404. */
+        get: operations["Api_getMeetingTypeAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/owner": {
         parameters: {
             query?: never;
@@ -42,6 +59,33 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Тело ошибки API. */
+        ApiError: {
+            error: {
+                /** @description Машиночитаемый код ошибки. */
+                code: string;
+                /** @description Человекочитаемое сообщение. */
+                message: string;
+                /** @description Ошибки валидации по полям. */
+                fields?: {
+                    [key: string]: string;
+                };
+            };
+        };
+        /** @description Доступность типа встречи на всё окно записи. */
+        Availability: {
+            /** @description Тип встречи, для которого посчитаны слоты. */
+            meetingType: components["schemas"]["MeetingType"];
+            /** @description Окно записи: 14 дней по возрастанию, включая сегодняшний. */
+            days: components["schemas"]["Day"][];
+        };
+        /** @description Доступность одного календарного дня. */
+        Day: {
+            /** @description Московская календарная дата, `YYYY-MM-DD`. */
+            date: string;
+            /** @description Свободные старты дня по возрастанию; пустой массив, если слотов нет. */
+            slots: components["schemas"]["Slot"][];
+        };
         /** @description Формат встречи, опубликованный владельцем. */
         MeetingType: {
             /** @description URL-safe идентификатор, заданный владельцем. */
@@ -81,6 +125,13 @@ export interface components {
              */
             bookingWindowDays: number;
         };
+        /** @description Свободный слот: интервал `[start, end)` в UTC ISO. */
+        Slot: {
+            /** @description Начало слота, UTC ISO. */
+            start: string;
+            /** @description Конец слота, UTC ISO. */
+            end: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -106,6 +157,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeetingTypeList"];
+                };
+            };
+        };
+    };
+    Api_getMeetingTypeAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Availability"];
+                };
+            };
+            /** @description Ответ для неизвестного типа встречи. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

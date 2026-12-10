@@ -128,3 +128,16 @@
     @apply font-sans;
     }
 }
+
+/* Точка под датой, в которую есть свободные слоты. */
+.slot-day > button::after {
+  content: "";
+  position: absolute;
+  bottom: 0.2rem;
+  left: 50%;
+  width: 0.25rem;
+  height: 0.25rem;
+  border-radius: 9999px;
+  background-color: currentColor;
+  transform: translateX(-50%);
+}
