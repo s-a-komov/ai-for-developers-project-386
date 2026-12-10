@@ -76,6 +76,48 @@ model Availability {
   days: Day[];
 }
 
+/** Тело запроса на создание записи. */
+model CreateBookingRequest {
+  /** Тип встречи, выбранный гостем. */
+  meetingTypeId: string;
+
+  /** Начало слота, UTC ISO. */
+  start: string;
+
+  /** Имя гостя. */
+  guestName: string;
+
+  /** Телефон гостя. */
+  phone: string;
+}
+
+/** Созданная запись на встречу. */
+model Booking {
+  /** Уникальный идентификатор записи (UUID). */
+  id: string;
+
+  /** Тип встречи, на который записан гость. */
+  meetingTypeId: string;
+
+  /** Название типа встречи на момент ответа. */
+  meetingTypeName: string;
+
+  /** Начало записи, UTC ISO. */
+  start: string;
+
+  /** Конец записи, UTC ISO; вычисляет сервер. */
+  end: string;
+
+  /** Имя гостя после trim. */
+  guestName: string;
+
+  /** Телефон гостя в каноническом виде: `+` и цифры. */
+  phone: string;
+
+  /** Момент создания записи, UTC ISO. */
+  createdAt: string;
+}
+
 /** Тело ошибки API. */
 model ApiError {
   error: {
@@ -96,6 +138,24 @@ model MeetingTypeNotFound {
   @body body: ApiError;
 }
 
+/** Ответ с ошибкой валидации полей. */
+model ValidationError {
+  @statusCode statusCode: 400;
+  @body body: ApiError;
+}
+
+/** Ответ, когда выбранный старт нельзя занять. */
+model SlotUnavailable {
+  @statusCode statusCode: 409;
+  @body body: ApiError;
+}
+
+/** Успешно созданная запись. */
+model BookingCreated {
+  @statusCode statusCode: 201;
+  @body body: Booking;
+}
+
 @route("/api")
 namespace Api {
   /** Профиль единственного владельца и константы расписания. */
@@ -112,4 +172,9 @@ namespace Api {
   @get
   @route("/meeting-types/{id}/availability")
   op getMeetingTypeAvailability(@path id: string): Availability | MeetingTypeNotFound;
+
+  /** Создаёт запись; занятый или недопустимый старт — 409, неизвестный тип — 404. */
+  @post
+  @route("/bookings")
+  op createBooking(@body body: CreateBookingRequest): BookingCreated | ValidationError | MeetingTypeNotFound | SlotUnavailable;
 }

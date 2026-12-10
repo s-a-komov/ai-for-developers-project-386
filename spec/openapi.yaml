@@ -4,6 +4,42 @@ info:
   version: 0.1.0
 tags: []
 paths:
+  /api/bookings:
+    post:
+      operationId: Api_createBooking
+      description: Создаёт запись; занятый или недопустимый старт — 409, неизвестный тип — 404.
+      parameters: []
+      responses:
+        '201':
+          description: Успешно созданная запись.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          description: Ответ с ошибкой валидации полей.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Ответ для неизвестного типа встречи.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: Ответ, когда выбранный старт нельзя занять.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
   /api/meeting-types:
     get:
       operationId: Api_listMeetingTypes
@@ -91,6 +127,64 @@ components:
             $ref: '#/components/schemas/Day'
           description: 'Окно записи: 14 дней по возрастанию, включая сегодняшний.'
       description: Доступность типа встречи на всё окно записи.
+    Booking:
+      type: object
+      required:
+        - id
+        - meetingTypeId
+        - meetingTypeName
+        - start
+        - end
+        - guestName
+        - phone
+        - createdAt
+      properties:
+        id:
+          type: string
+          description: Уникальный идентификатор записи (UUID).
+        meetingTypeId:
+          type: string
+          description: Тип встречи, на который записан гость.
+        meetingTypeName:
+          type: string
+          description: Название типа встречи на момент ответа.
+        start:
+          type: string
+          description: Начало записи, UTC ISO.
+        end:
+          type: string
+          description: Конец записи, UTC ISO; вычисляет сервер.
+        guestName:
+          type: string
+          description: Имя гостя после trim.
+        phone:
+          type: string
+          description: 'Телефон гостя в каноническом виде: `+` и цифры.'
+        createdAt:
+          type: string
+          description: Момент создания записи, UTC ISO.
+      description: Созданная запись на встречу.
+    CreateBookingRequest:
+      type: object
+      required:
+        - meetingTypeId
+        - start
+        - guestName
+        - phone
+      properties:
+        meetingTypeId:
+          type: string
+          description: Тип встречи, выбранный гостем.
+        start:
+          type: string
+          description: Начало слота, UTC ISO.
+        guestName:
+          type: string
+          description: Имя гостя.
+        phone:
+          type: string
+          description: Телефон гостя.
+      description: Тело запроса на создание записи.
     Day:
       type: object
       required:

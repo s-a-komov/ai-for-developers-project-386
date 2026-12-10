@@ -9,16 +9,23 @@ export interface BookingInterval {
   end: string
 }
 
+/** Сохранённая запись: интервал плюс контакты гостя. */
+export interface BookingRecord extends BookingInterval {
+  id: string
+  guestName: string
+  phone: string
+  createdAt: string
+}
+
 export interface Store {
   meetingTypes: MeetingType[]
-  /** Записи пока пусты: их наполняет тикет бронирования. */
-  bookings: BookingInterval[]
+  bookings: BookingRecord[]
 }
 
 /** Создаёт пустое хранилище; посев выполняется отдельно, на старте приложения. */
 export function createStore(
   meetingTypes: MeetingType[] = [],
-  bookings: BookingInterval[] = [],
+  bookings: BookingRecord[] = [],
 ): Store {
   return { meetingTypes: [...meetingTypes], bookings: [...bookings] }
 }

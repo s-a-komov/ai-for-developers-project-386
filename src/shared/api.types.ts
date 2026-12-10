@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Создаёт запись; занятый или недопустимый старт — 409, неизвестный тип — 404. */
+        post: operations["Api_createBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/meeting-types": {
         parameters: {
             query?: never;
@@ -79,6 +96,36 @@ export interface components {
             /** @description Окно записи: 14 дней по возрастанию, включая сегодняшний. */
             days: components["schemas"]["Day"][];
         };
+        /** @description Созданная запись на встречу. */
+        Booking: {
+            /** @description Уникальный идентификатор записи (UUID). */
+            id: string;
+            /** @description Тип встречи, на который записан гость. */
+            meetingTypeId: string;
+            /** @description Название типа встречи на момент ответа. */
+            meetingTypeName: string;
+            /** @description Начало записи, UTC ISO. */
+            start: string;
+            /** @description Конец записи, UTC ISO; вычисляет сервер. */
+            end: string;
+            /** @description Имя гостя после trim. */
+            guestName: string;
+            /** @description Телефон гостя в каноническом виде: `+` и цифры. */
+            phone: string;
+            /** @description Момент создания записи, UTC ISO. */
+            createdAt: string;
+        };
+        /** @description Тело запроса на создание записи. */
+        CreateBookingRequest: {
+            /** @description Тип встречи, выбранный гостем. */
+            meetingTypeId: string;
+            /** @description Начало слота, UTC ISO. */
+            start: string;
+            /** @description Имя гостя. */
+            guestName: string;
+            /** @description Телефон гостя. */
+            phone: string;
+        };
         /** @description Доступность одного календарного дня. */
         Day: {
             /** @description Московская календарная дата, `YYYY-MM-DD`. */
@@ -141,6 +188,57 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    Api_createBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBookingRequest"];
+            };
+        };
+        responses: {
+            /** @description Успешно созданная запись. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Booking"];
+                };
+            };
+            /** @description Ответ с ошибкой валидации полей. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Ответ для неизвестного типа встречи. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Ответ, когда выбранный старт нельзя занять. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     Api_listMeetingTypes: {
         parameters: {
             query?: never;

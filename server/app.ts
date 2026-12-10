@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from 'fastify'
 
 import type { components } from '../src/shared/api.types.ts'
 import { computeAvailability } from './availability.ts'
+import { attemptBooking, validateBookingRequest } from './booking.ts'
 import { OWNER_PROFILE } from './domain.ts'
 import { createSeededStore } from './seed.ts'
 import {
@@ -12,7 +13,16 @@ import {
 
 type ApiError = components['schemas']['ApiError']
 type Availability = components['schemas']['Availability']
+type Booking = components['schemas']['Booking']
 type MeetingTypeList = components['schemas']['MeetingTypeList']
+
+function apiError(
+  code: string,
+  message: string,
+  fields?: Record<string, string>,
+): ApiError {
+  return { error: { code, message, ...(fields ? { fields } : {}) } }
+}
 
 export interface AppOptions {
   /** Чистое или заранее подготовленное хранилище для тестов. */
@@ -29,6 +39,25 @@ export function createApp(options: AppOptions = {}): FastifyInstance {
 
   app.decorate('clock', clock)
 
+  app.setErrorHandler((error, _request, reply) => {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String(error.code)
+        : undefined
+
+    if (
+      code === 'FST_ERR_CTP_INVALID_JSON_BODY' ||
+      code === 'FST_ERR_CTP_EMPTY_JSON_BODY'
+    ) {
+      reply
+        .code(400)
+        .send(apiError('VALIDATION_ERROR', 'Некорректное тело запроса.'))
+      return
+    }
+
+    reply.send(error)
+  })
+
   app.get('/api/owner', async () => OWNER_PROFILE)
 
   app.get('/api/meeting-types', async (): Promise<MeetingTypeList> => ({
@@ -42,12 +71,7 @@ export function createApp(options: AppOptions = {}): FastifyInstance {
 
       if (!meetingType) {
         reply.code(404)
-        return {
-          error: {
-            code: 'MEETING_TYPE_NOT_FOUND',
-            message: 'Тип встречи не найден.',
-          },
-        } satisfies ApiError
+        return apiError('MEETING_TYPE_NOT_FOUND', 'Тип встречи не найден.')
       }
 
       return {
@@ -56,6 +80,47 @@ export function createApp(options: AppOptions = {}): FastifyInstance {
       } satisfies Availability
     },
   )
+
+  app.post<{ Body: unknown }>('/api/bookings', (request, reply) => {
+    const validation = validateBookingRequest(request.body)
+
+    if (!validation.ok) {
+      reply.code(400)
+      return apiError(
+        'VALIDATION_ERROR',
+        'Проверьте заполнение полей.',
+        validation.fields,
+      )
+    }
+
+    const meetingType = findMeetingType(
+      store,
+      validation.input.meetingTypeId,
+    )
+
+    if (!meetingType) {
+      reply.code(404)
+      return apiError('MEETING_TYPE_NOT_FOUND', 'Тип встречи не найден.')
+    }
+
+    const booking: Booking | null = attemptBooking(
+      store,
+      meetingType,
+      validation.input,
+      clock(),
+    )
+
+    if (!booking) {
+      reply.code(409)
+      return apiError(
+        'SLOT_UNAVAILABLE',
+        'Этот слот недоступен. Выберите другое время.',
+      )
+    }
+
+    reply.code(201)
+    return booking
+  })
 
   return app
 }

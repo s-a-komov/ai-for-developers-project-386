@@ -2,6 +2,8 @@ import { vi } from 'vitest'
 
 import type {
   Availability,
+  Booking,
+  CreateBookingRequest,
   MeetingType,
   OwnerProfile,
   Slot,
@@ -41,6 +43,7 @@ export const MEETING_TYPES_FIXTURE: MeetingType[] = [
 type MeetingTypesOption = MeetingType[] | 'error' | 'pending'
 
 type AvailabilityOption = Availability | 'error' | 'pending' | 'not-found'
+type BookingOption = 'success' | 'conflict' | 'error' | 'pending'
 
 export interface MockApiOptions {
   owner?: OwnerProfile | 'error'
@@ -50,6 +53,8 @@ export interface MockApiOptions {
   availability?: AvailabilityOption
   /** Сколько первых запросов доступности завершить ошибкой. */
   availabilityFailures?: number
+  /** Поведение POST /api/bookings; успешная запись вычитается из доступности. */
+  booking?: BookingOption
 }
 
 const AVAILABILITY_START = '2026-12-11'
@@ -136,70 +141,123 @@ export function mockApi(options: MockApiOptions = {}) {
   const owner = options.owner ?? OWNER_FIXTURE
   const meetingTypes = options.meetingTypes ?? MEETING_TYPES_FIXTURE
   const availability = options.availability ?? AVAILABILITY_FIXTURE
+  const booking = options.booking ?? 'success'
   let failures = options.meetingTypesFailures ?? 0
   let availabilityFailures = options.availabilityFailures ?? 0
+  const bookedStarts = new Set<string>()
 
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-    const url = requestUrl(input)
+  const fetchMock = vi.fn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = requestUrl(input)
 
-    if (url.endsWith('/api/owner')) {
-      return owner === 'error' ? jsonResponse({}, 500) : jsonResponse(owner)
-    }
-
-    if (url.endsWith('/api/meeting-types')) {
-      if (failures > 0) {
-        failures -= 1
-        return jsonResponse({}, 500)
+      if (url.endsWith('/api/owner')) {
+        return owner === 'error' ? jsonResponse({}, 500) : jsonResponse(owner)
       }
 
-      if (meetingTypes === 'error') {
-        return jsonResponse({}, 500)
-      }
+      if (url.endsWith('/api/bookings') && init?.method === 'POST') {
+        if (booking === 'pending') {
+          return new Promise<Response>(() => {})
+        }
 
-      if (meetingTypes === 'pending') {
-        return new Promise<Response>(() => {})
-      }
+        if (booking === 'error') {
+          return jsonResponse({}, 500)
+        }
 
-      return jsonResponse({ meetingTypes })
-    }
-
-    const availabilityMatch = /\/api\/meeting-types\/([^/]+)\/availability$/.exec(
-      url,
-    )
-
-    if (availabilityMatch) {
-      const id = decodeURIComponent(availabilityMatch[1] ?? '')
-
-      if (availabilityFailures > 0) {
-        availabilityFailures -= 1
-        return jsonResponse({}, 500)
-      }
-
-      if (availability === 'error') {
-        return jsonResponse({}, 500)
-      }
-
-      if (availability === 'pending') {
-        return new Promise<Response>(() => {})
-      }
-
-      if (availability === 'not-found' || availability.meetingType.id !== id) {
-        return jsonResponse(
-          {
-            error: {
-              code: 'MEETING_TYPE_NOT_FOUND',
-              message: 'Тип встречи не найден.',
-            },
-          },
-          404,
+        const request = JSON.parse(String(init.body)) as CreateBookingRequest
+        const meetingType = MEETING_TYPES_FIXTURE.find(
+          (candidate) => candidate.id === request.meetingTypeId,
         )
+        bookedStarts.add(request.start)
+
+        if (booking === 'conflict') {
+          return jsonResponse(
+            {
+              error: {
+                code: 'SLOT_UNAVAILABLE',
+                message: 'Этот слот недоступен.',
+              },
+            },
+            409,
+          )
+        }
+
+        const end = new Date(
+          new Date(request.start).getTime() +
+            (meetingType?.durationMinutes ?? 30) * 60_000,
+        ).toISOString()
+        const created: Booking = {
+          id: '11111111-1111-4111-8111-111111111111',
+          meetingTypeId: request.meetingTypeId,
+          meetingTypeName: meetingType?.name ?? request.meetingTypeId,
+          start: request.start,
+          end,
+          guestName: request.guestName.trim(),
+          phone: request.phone.replace(/[^\d+]/g, ''),
+          createdAt: '2026-12-11T05:00:00Z',
+        }
+
+        return jsonResponse(created, 201)
       }
 
-      return jsonResponse(availability)
-    }
+      if (url.endsWith('/api/meeting-types')) {
+        if (failures > 0) {
+          failures -= 1
+          return jsonResponse({}, 500)
+        }
 
-    throw new Error(`Unexpected request: ${url}`)
-  })
+        if (meetingTypes === 'error') {
+          return jsonResponse({}, 500)
+        }
+
+        if (meetingTypes === 'pending') {
+          return new Promise<Response>(() => {})
+        }
+
+        return jsonResponse({ meetingTypes })
+      }
+
+      const availabilityMatch =
+        /\/api\/meeting-types\/([^/]+)\/availability$/.exec(url)
+
+      if (availabilityMatch) {
+        const id = decodeURIComponent(availabilityMatch[1] ?? '')
+
+        if (availabilityFailures > 0) {
+          availabilityFailures -= 1
+          return jsonResponse({}, 500)
+        }
+
+        if (availability === 'error') {
+          return jsonResponse({}, 500)
+        }
+
+        if (availability === 'pending') {
+          return new Promise<Response>(() => {})
+        }
+
+        if (availability === 'not-found' || availability.meetingType.id !== id) {
+          return jsonResponse(
+            {
+              error: {
+                code: 'MEETING_TYPE_NOT_FOUND',
+                message: 'Тип встречи не найден.',
+              },
+            },
+            404,
+          )
+        }
+
+        const days = availability.days.map((day) => ({
+          ...day,
+          slots: day.slots.filter((slot) => !bookedStarts.has(slot.start)),
+        }))
+
+        return jsonResponse({ ...availability, days })
+      }
+
+      throw new Error(`Unexpected request: ${url}`)
+    },
+  )
 
   vi.stubGlobal('fetch', fetchMock)
 
