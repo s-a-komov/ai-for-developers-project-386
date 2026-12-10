@@ -4,17 +4,20 @@
 
 Booking calendar SPA («Календарь звонков»): the owner publishes meeting types, a guest books a free slot. Product spec and Hexlet constraints live in `README.md`.
 
-The app is client-only right now: data is an in-memory mock in `src/data/mock.ts`, there is no API/backend, and `/book` and `/owner` are development stubs. Routes `/`, `/book`, `/owner`, `*` are wired in `src/App.tsx`; pages are lazy-loaded and export named components from `src/pages/`.
+The app now has a real Fastify server with an in-memory store: one process, no auth. The API contract is authored in TypeSpec (`spec/`), emitted to OpenAPI (`spec/openapi.yaml`) and generated into TypeScript types (`src/shared/api.types.ts`); both server and client use those types. `GET /api/owner` returns the owner profile and schedule constants, and `GET /api/meeting-types` lists the three seeded meeting types. `/book` shows the meeting-type list, and `/owner` shows the owner shell with the «Типы встреч» tab. Creating meeting types, availability/slots, booking, and owner meetings are later tickets and are not implemented yet.
 
 ## Toolchain and commands
 
 Use mise: `mise.toml` pins Node 26.13.0, pnpm 12.6.0, hk 2.15.0, pitchfork 2.37.0. Avoid npm/yarn and system Node.
 
 - `mise install` — install tools; the `postinstall` hook also runs dependency install.
-- `mise run setup` — install dependencies and Git hooks (`hk install --mise`); run once per clone.
-- `mise run check` — canonical gate: install → `oxlint` → `tsc -b` → Vitest. CI and the pre-commit hook run exactly this.
-- `mise run dev` — Vite on `127.0.0.1:5173` in the foreground.
-- `mise run build`, `mise run lint`, `mise run typecheck`, `mise run test` — individual steps.
+- `mise run setup` — install dependencies, Git hooks (`hk install --mise`) and Playwright Chromium; run once per clone.
+- `mise run check` — full gate: TypeSpec compile + OpenAPI drift check, `openapi-typescript --check`, `oxlint`, `tsc -b`, API tests, UI tests and the Playwright smoke test. CI runs exactly this.
+- `mise run check:fast` — the same gate without the browser smoke test; the pre-commit hook (`hk.pkl`) runs this.
+- `mise run dev` — Vite on `127.0.0.1:5173` in the foreground; it proxies `/api` to the Fastify server.
+- `mise run dev:server` — Fastify API on `127.0.0.1:3000` in watch mode (needed alongside `mise run dev` for a working app).
+- `mise run build`, `mise run lint`, `mise run typecheck`, `mise run test` — individual steps; `test` runs API and UI tests.
+- `mise run contract:check`, `mise run test:api`, `mise run test:ui`, `mise run test:browser` — focused steps used by the gates.
 - `mise run test -- src/App.test.tsx` — single test file.
 - `mise daemons start|status|stop` — Vite as a background daemon (group `default`, port 5173).
 - `mise run install` uses `--frozen-lockfile`. After adding/updating dependencies run `mise exec -- pnpm add <pkg>` (or `mise exec -- pnpm install`) so the lockfile is updated.
@@ -23,9 +26,10 @@ Use mise: `mise.toml` pins Node 26.13.0, pnpm 12.6.0, hk 2.15.0, pitchfork 2.37.
 
 - TypeScript 7 removed `baseUrl`. Keep the `@/*` alias only in `tsconfig.app.json` `paths`; adding `baseUrl` makes `tsc -b` fail. Vite has the same alias in `vite.config.ts`.
 - The Vite daemon must bind `127.0.0.1:5173`: default `localhost` binds `::1` on Windows, so pitchfork's `ready_port` (127.0.0.1) hangs forever. Keep the `dev` task flags in sync with `[daemons.vite]`.
-- hk's `pre-commit` runs `mise run check` and stashes unstaged/untracked files. Stage new config files (e.g. `mise.toml`, `hk.pkl`, `AGENTS.md`) before committing, otherwise mise sees no tasks and the hook fails.
+- hk's `pre-commit` runs `mise run check:fast` and stashes unstaged/untracked files. Stage new config files (e.g. `mise.toml`, `hk.pkl`, `AGENTS.md`) before committing, otherwise mise sees no tasks and the hook fails.
 - Do not edit or rename `.github/workflows/hexlet-check.yml` or the repository — required by Hexlet.
 - `oxlint` warns about `only-export-components` in generated `src/components/ui/{button,badge,tabs}.tsx`. This is expected; don't refactor generated components to silence it.
+- `openapi-typescript@7.13.0` needs TypeScript 5.x while the project uses TypeScript 7. Do not run the root `openapi-typescript` binary (it crashes); use `mise run contract:generate` / `mise run contract:check`, which run the pinned generator through `pnpm dlx` with `typescript@5.9.3`.
 - shadcn/ui v4 is configured in `components.json` (`radix-nova`, neutral, lucide). Add components with `pnpm dlx shadcn@latest add <name> -y`. `cn` is re-exported from `src/lib/utils.ts` (package `cn`); import it as `{ cn } from '@/lib/utils'`.
 - Theming is custom (`src/components/theme/*`, `src/hooks/use-theme.ts`), not `next-themes`; the Sonner toaster already uses it. Any component calling `useTheme` must be inside `ThemeProvider`.
 - jsdom has no `matchMedia`; `src/test/setup.ts` mocks it. The smoke test renders `<App />`, including `BrowserRouter`, so router tests must set history or render inside a router.
@@ -67,5 +71,9 @@ Single-context: `GLOSSARY.md` at the repo root and ADRs in `docs/adr/`. See `doc
 ## Where things live
 
 - Entry: `src/main.tsx` → `src/App.tsx` (providers, router, toaster).
-- Layout/nav: `src/components/layout/*`; routes: `src/pages/*`; mock owner: `src/data/mock.ts`.
-- Verification: run `mise run check` before finishing. CI: `.github/workflows/ci.yml` (`jdx/mise-action@v5` + `mise run check`).
+- Layout/nav: `src/components/layout/*`; routes: `src/pages/*`.
+- Server: `server/index.ts` starts Fastify, `server/app.ts` is the injectable app factory, `server/store.ts` is the in-memory store, `server/seed.ts` holds the three demo meeting types.
+- Contract: `spec/main.tsp` + `spec/tspconfig.yaml`; generated OpenAPI in `spec/openapi.yaml`; generated types in `src/shared/api.types.ts` (do not edit by hand).
+- Client API access: `src/lib/api.ts`; async loading state: `src/hooks/use-async-data.ts`.
+- Tests: API `server/app.test.ts`, UI `src/App.test.tsx` with `src/test/mock-api.ts`, browser smoke `e2e/`.
+- Verification: run `mise run check` before finishing. CI: `.github/workflows/ci.yml` (`jdx/mise-action@v5` + Playwright install + `mise run check`).
