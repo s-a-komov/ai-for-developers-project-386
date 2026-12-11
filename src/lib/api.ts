@@ -8,6 +8,8 @@ export type Day = components['schemas']['Day']
 export type Slot = components['schemas']['Slot']
 export type CreateBookingRequest = components['schemas']['CreateBookingRequest']
 export type Booking = components['schemas']['Booking']
+export type OwnerMeeting = components['schemas']['OwnerMeeting']
+export type OwnerMeetingList = components['schemas']['OwnerMeetingList']
 export type CreateMeetingTypeRequest =
   components['schemas']['CreateMeetingTypeRequest']
 
@@ -89,6 +91,16 @@ async function postJson<T>(
 
 export function getOwner(signal?: AbortSignal): Promise<OwnerProfile> {
   return getJson<OwnerProfile>('/api/owner', signal)
+}
+
+export async function getOwnerMeetings(
+  signal?: AbortSignal,
+): Promise<OwnerMeeting[]> {
+  const response = await getJson<OwnerMeetingList>(
+    '/api/owner/meetings',
+    signal,
+  )
+  return response.meetings
 }
 
 export async function getMeetingTypes(

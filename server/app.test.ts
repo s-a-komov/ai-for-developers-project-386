@@ -655,6 +655,109 @@ describe('POST /api/bookings', () => {
   })
 })
 
+describe('GET /api/owner/meetings', () => {
+  const OWNER_NOW = '2026-12-11T09:00:00Z'
+
+  function ownerMeetingsApp(bookings: BookingRecord[] = []) {
+    return startApp({
+      now: () => Temporal.Instant.from(OWNER_NOW),
+      store: createStore(SEED_MEETING_TYPES, bookings),
+    })
+  }
+
+  function getOwnerMeetings(app: FastifyInstance) {
+    return app.inject({ method: 'GET', url: '/api/owner/meetings' })
+  }
+
+  it('отдаёт только встречи с end > now, включая идущую', async () => {
+    const app = ownerMeetingsApp([
+      storedBooking('intro', '2026-12-11T06:00:00Z', '2026-12-11T06:30:00Z'),
+      storedBooking(
+        'consultation',
+        '2026-12-11T08:00:00Z',
+        '2026-12-11T09:00:00Z',
+      ),
+      storedBooking('deep-dive', '2026-12-11T08:30:00Z', '2026-12-11T10:00:00Z'),
+    ])
+
+    const response = await getOwnerMeetings(app)
+
+    expect(response.statusCode).toBe(200)
+    expect(
+      (response.json() as { meetings: BookingBody[] }).meetings.map(
+        (meeting) => meeting.id,
+      ),
+    ).toEqual(['seed-2026-12-11T08:30:00Z'])
+  })
+
+  it('сортирует по возрастанию start и подставляет название типа', async () => {
+    const app = ownerMeetingsApp([
+      storedBooking('intro', '2026-12-13T06:00:00Z', '2026-12-13T06:30:00Z'),
+      storedBooking('deep-dive', '2026-12-11T08:30:00Z', '2026-12-11T10:00:00Z'),
+      storedBooking(
+        'consultation',
+        '2026-12-12T07:00:00Z',
+        '2026-12-12T08:00:00Z',
+      ),
+    ])
+
+    const response = await getOwnerMeetings(app)
+    const meetings = (response.json() as { meetings: BookingBody[] }).meetings
+
+    expect(meetings.map((meeting) => meeting.start)).toEqual([
+      '2026-12-11T08:30:00Z',
+      '2026-12-12T07:00:00Z',
+      '2026-12-13T06:00:00Z',
+    ])
+    expect(meetings.map((meeting) => meeting.meetingTypeName)).toEqual([
+      'Разбор задачи',
+      'Консультация',
+      'Знакомство',
+    ])
+    expect(meetings[0]).toEqual({
+      id: 'seed-2026-12-11T08:30:00Z',
+      meetingTypeId: 'deep-dive',
+      meetingTypeName: 'Разбор задачи',
+      start: '2026-12-11T08:30:00Z',
+      end: '2026-12-11T10:00:00Z',
+      guestName: 'Тестовый Гость',
+      phone: '+79000000000',
+    })
+  })
+
+  it('отдаёт пустой список, когда встреч нет', async () => {
+    const app = ownerMeetingsApp()
+
+    const response = await getOwnerMeetings(app)
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ meetings: [] })
+  })
+
+  it('показывает запись, созданную гостем через POST /api/bookings', async () => {
+    const app = startAt('2026-12-11T05:00:00Z')
+
+    const created = await postBooking(app, validBooking())
+    expect(created.statusCode).toBe(201)
+
+    const response = await getOwnerMeetings(app)
+
+    expect(response.json()).toEqual({
+      meetings: [
+        {
+          id: (created.json() as BookingBody).id,
+          meetingTypeId: 'intro',
+          meetingTypeName: 'Знакомство',
+          start: '2026-12-11T06:00:00Z',
+          end: '2026-12-11T06:30:00Z',
+          guestName: 'Анна Петрова',
+          phone: '+79001234567',
+        },
+      ],
+    })
+  })
+})
+
 describe('POST /api/meeting-types', () => {
   it('создаёт валидный тип с обрезанными пробелами и возвращает его', async () => {
     const app = startApp({ store: createStore() })

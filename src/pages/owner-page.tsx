@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import { ApiErrorState, LoadingState } from '@/components/api-state'
 import { CreateMeetingTypeForm } from '@/components/owner/create-meeting-type-form'
+import { OwnerMeetings } from '@/components/owner/owner-meetings'
 import { Badge } from '@/components/ui/badge'
 import {
   Card,
@@ -122,11 +123,7 @@ export function OwnerPage() {
         </TabsContent>
 
         <TabsContent value="meetings">
-          <Card>
-            <CardContent className="py-8 text-center text-muted-foreground">
-              Предстоящие встречи появятся на следующем этапе.
-            </CardContent>
-          </Card>
+          <OwnerMeetings />
         </TabsContent>
       </Tabs>
     </div>

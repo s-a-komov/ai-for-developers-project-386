@@ -5,6 +5,7 @@ import type {
   Booking,
   CreateBookingRequest,
   MeetingType,
+  OwnerMeeting,
   OwnerProfile,
   Slot,
 } from '@/lib/api'
@@ -40,7 +41,29 @@ export const MEETING_TYPES_FIXTURE: MeetingType[] = [
   },
 ]
 
+export const OWNER_MEETINGS_FIXTURE: OwnerMeeting[] = [
+  {
+    id: 'meeting-1',
+    meetingTypeId: 'intro',
+    meetingTypeName: 'Знакомство',
+    start: '2026-12-11T09:00:00Z',
+    end: '2026-12-11T09:30:00Z',
+    guestName: 'Анна Петрова',
+    phone: '+79001234567',
+  },
+  {
+    id: 'meeting-2',
+    meetingTypeId: 'consultation',
+    meetingTypeName: 'Консультация',
+    start: '2026-12-12T07:00:00Z',
+    end: '2026-12-12T08:00:00Z',
+    guestName: 'Илья Соколов',
+    phone: '+79002345678',
+  },
+]
+
 type MeetingTypesOption = MeetingType[] | 'error' | 'pending'
+type OwnerMeetingsOption = OwnerMeeting[] | 'error' | 'pending'
 
 type AvailabilityOption = Availability | 'error' | 'pending' | 'not-found'
 type BookingOption = 'success' | 'conflict' | 'error' | 'pending'
@@ -50,6 +73,9 @@ export interface MockApiOptions {
   meetingTypes?: MeetingTypesOption
   /** Сколько первых запросов списка завершить ошибкой (для проверки «Повторить»). */
   meetingTypesFailures?: number
+  ownerMeetings?: OwnerMeetingsOption
+  /** Сколько первых запросов встреч завершить ошибкой (для проверки «Повторить»). */
+  ownerMeetingsFailures?: number
   availability?: AvailabilityOption
   /** Сколько первых запросов доступности завершить ошибкой. */
   availabilityFailures?: number
@@ -161,15 +187,40 @@ export function mockApi(options: MockApiOptions = {}) {
   const meetingTypesMode = Array.isArray(meetingTypesOption)
     ? 'list'
     : meetingTypesOption
+  const ownerMeetingsOption = options.ownerMeetings ?? OWNER_MEETINGS_FIXTURE
+  const ownerMeetings = Array.isArray(ownerMeetingsOption)
+    ? ownerMeetingsOption
+    : []
+  const ownerMeetingsMode = Array.isArray(ownerMeetingsOption)
+    ? 'list'
+    : ownerMeetingsOption
   const availability = options.availability ?? AVAILABILITY_FIXTURE
   const booking = options.booking ?? 'success'
   let failures = options.meetingTypesFailures ?? 0
   let availabilityFailures = options.availabilityFailures ?? 0
+  let ownerMeetingsFailures = options.ownerMeetingsFailures ?? 0
   const bookedStarts = new Set<string>()
 
   const fetchMock = vi.fn(
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = requestUrl(input)
+
+      if (url.endsWith('/api/owner/meetings')) {
+        if (ownerMeetingsFailures > 0) {
+          ownerMeetingsFailures -= 1
+          return jsonResponse({}, 500)
+        }
+
+        if (ownerMeetingsMode === 'error') {
+          return jsonResponse({}, 500)
+        }
+
+        if (ownerMeetingsMode === 'pending') {
+          return new Promise<Response>(() => {})
+        }
+
+        return jsonResponse({ meetings: ownerMeetings })
+      }
 
       if (url.endsWith('/api/owner')) {
         return owner === 'error' ? jsonResponse({}, 500) : jsonResponse(owner)

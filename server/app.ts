@@ -11,6 +11,7 @@ import {
 import { computeAvailability } from './availability.ts'
 import { attemptBooking, validateBookingRequest } from './booking.ts'
 import { OWNER_PROFILE } from './domain.ts'
+import { listOwnerMeetings } from './owner-meetings.ts'
 import { createSeededStore } from './seed.ts'
 import {
   addMeetingType,
@@ -23,6 +24,7 @@ import {
 type Availability = components['schemas']['Availability']
 type Booking = components['schemas']['Booking']
 type MeetingTypeList = components['schemas']['MeetingTypeList']
+type OwnerMeetingList = components['schemas']['OwnerMeetingList']
 type ApiErrorResponse = components['schemas']['ApiErrorResponse']
 
 function apiError(
@@ -65,6 +67,13 @@ export function createApp(options: AppOptions = {}): FastifyInstance {
   })
 
   app.get('/api/owner', async () => OWNER_PROFILE)
+
+  app.get(
+    '/api/owner/meetings',
+    async (): Promise<OwnerMeetingList> => ({
+      meetings: listOwnerMeetings(store, clock()),
+    }),
+  )
 
   app.get('/api/meeting-types', async (): Promise<MeetingTypeList> => ({
     meetingTypes: listMeetingTypes(store),

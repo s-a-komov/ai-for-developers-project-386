@@ -73,6 +73,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/meetings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Все записи с `end > now`, включая идущую, по возрастанию начала. */
+        get: operations["Api_listOwnerMeetings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -167,6 +184,27 @@ export interface components {
         /** @description Список типов встреч. */
         MeetingTypeList: {
             meetingTypes: components["schemas"]["MeetingType"][];
+        };
+        /** @description Запись в кабинете владельца. */
+        OwnerMeeting: {
+            /** @description Уникальный идентификатор записи (UUID). */
+            id: string;
+            /** @description Тип встречи, на который записан гость. */
+            meetingTypeId: string;
+            /** @description Название типа встречи, разрешённое из хранилища. */
+            meetingTypeName: string;
+            /** @description Начало записи, UTC ISO. */
+            start: string;
+            /** @description Конец записи, UTC ISO. */
+            end: string;
+            /** @description Имя гостя после trim. */
+            guestName: string;
+            /** @description Телефон гостя в каноническом виде: `+` и цифры. */
+            phone: string;
+        };
+        /** @description Предстоящие встречи владельца по возрастанию начала. */
+        OwnerMeetingList: {
+            meetings: components["schemas"]["OwnerMeeting"][];
         };
         /** @description Единственный владелец календаря и константы расписания для интерфейса. */
         OwnerProfile: {
@@ -365,6 +403,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwnerProfile"];
+                };
+            };
+        };
+    };
+    Api_listOwnerMeetings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerMeetingList"];
                 };
             };
         };

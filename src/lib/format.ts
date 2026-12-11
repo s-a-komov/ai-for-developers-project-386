@@ -13,6 +13,23 @@ const longDateFormatter = new Intl.DateTimeFormat('ru-RU', {
   month: 'long',
 })
 
+const dateKeyFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: MOSCOW_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
+/** Московская календарная дата момента, `YYYY-MM-DD`. */
+export function formatMoscowDateKey(iso: string): string {
+  const parts = dateKeyFormatter.formatToParts(new Date(iso))
+  const year = parts.find((part) => part.type === 'year')?.value ?? ''
+  const month = parts.find((part) => part.type === 'month')?.value ?? ''
+  const day = parts.find((part) => part.type === 'day')?.value ?? ''
+
+  return `${year}-${month}-${day}`
+}
+
 /** Время слота по Москве, например `09:30`. */
 export function formatMoscowTime(iso: string): string {
   return timeFormatter.format(new Date(iso))
