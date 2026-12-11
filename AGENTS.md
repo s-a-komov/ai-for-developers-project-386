@@ -40,10 +40,11 @@ Use mise: `mise.toml` pins Node 26.13.0, pnpm 12.6.0, hk 2.15.0, pitchfork 2.37.
 
 Follow [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<scope>): <summary>`.
 
-- Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
+- Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`, plus `merge` for Git merge commits (see below).
 - Summary: imperative mood, lowercase, no trailing period, about 72 characters max.
 - Scope is optional; use the affected area (`booking`, `owner`, `ui`, `mise`, `ci`).
 - Breaking changes: add `!` after the type/scope and a `BREAKING CHANGE:` footer.
+- `merge:` is reserved for Git merge commits, e.g. `merge: ticket 20 handoff`. These commits keep the history readable and are exempt from the ticket-footer and English-summary rules; do not use `merge` for regular changes.
 - Every commit references its ticket in the footer: `Refs: #<issue>`. Use `Closes: #<issue>` instead when the commit completes the ticket; `Closes` closes it on merge. There are no ticketless commits: if no ticket exists, create one first.
 - Examples: `feat(booking): add time-slot picker`, `fix(mise): bind dev server to 127.0.0.1`, `docs: describe mise setup`.
 - Example with a ticket:
@@ -78,3 +79,4 @@ Single-context: `GLOSSARY.md` at the repo root and ADRs in `docs/adr/`. See `doc
 - Client API access: `src/lib/api.ts`; async loading state: `src/hooks/use-async-data.ts`.
 - Tests: API `server/app.test.ts`, UI `src/App.test.tsx` with `src/test/mock-api.ts`, browser smoke `e2e/`.
 - Verification: run `mise run check` before finishing. CI: `.github/workflows/ci.yml` (`jdx/mise-action@v5` + Playwright install + `mise run check`).
+- Mutation check recorded for spec #13: forcing `isTaken = false` in `server/booking.ts` makes `mise run test:api` fail on the occupied-slot and concurrent `POST` tests (`409` becomes `201`); restore the guard afterwards. See the README section «Проверка теста на конфликт слотов».
