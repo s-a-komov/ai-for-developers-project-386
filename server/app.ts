@@ -12,7 +12,7 @@ import { computeAvailability } from './availability.ts'
 import { attemptBooking, validateBookingRequest } from './booking.ts'
 import { OWNER_PROFILE } from './domain.ts'
 import { listOwnerMeetings } from './owner-meetings.ts'
-import { createSeededStore } from './seed.ts'
+import { createSeededStore, seedDemoBookings } from './seed.ts'
 import {
   addMeetingType,
   findMeetingType,
@@ -40,6 +40,11 @@ export interface AppOptions {
   store?: Store
   /** Фиксированное время для тестов; по умолчанию — текущий момент. */
   now?: () => Temporal.Instant
+  /**
+   * Посев трёх демо-записей относительно московского «сегодня».
+   * Включается на старте сервера; тесты по умолчанию работают без него.
+   */
+  seedDemoBookings?: boolean
 }
 
 /** Фабрика приложения: тесты поднимают сервер через `inject` без реального порта. */
@@ -47,6 +52,10 @@ export function createApp(options: AppOptions = {}): FastifyInstance {
   const store = options.store ?? createSeededStore()
   const clock = options.now ?? (() => Temporal.Now.instant())
   const app = Fastify({ logger: false })
+
+  if (options.seedDemoBookings) {
+    seedDemoBookings(store, clock())
+  }
 
   app.decorate('clock', clock)
 
