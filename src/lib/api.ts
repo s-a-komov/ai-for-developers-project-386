@@ -6,6 +6,8 @@ export type MeetingTypeList = components['schemas']['MeetingTypeList']
 export type Availability = components['schemas']['Availability']
 export type Day = components['schemas']['Day']
 export type Slot = components['schemas']['Slot']
+export type CreateBookingRequest = components['schemas']['CreateBookingRequest']
+export type Booking = components['schemas']['Booking']
 export type CreateMeetingTypeRequest =
   components['schemas']['CreateMeetingTypeRequest']
 
@@ -63,9 +65,14 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   return (await response.json()) as T
 }
 
-async function postJson<T>(path: string, body: unknown): Promise<T> {
+async function postJson<T>(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   const response = await fetch(path, {
     method: 'POST',
+    signal,
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
@@ -99,6 +106,13 @@ export function getAvailability(
     `/api/meeting-types/${encodeURIComponent(meetingTypeId)}/availability`,
     signal,
   )
+}
+
+export function createBooking(
+  input: CreateBookingRequest,
+  signal?: AbortSignal,
+): Promise<Booking> {
+  return postJson<Booking>('/api/bookings', input, signal)
 }
 
 export function createMeetingType(

@@ -6,7 +6,7 @@ import { createApp } from './app.ts'
 import { SEED_MEETING_TYPES } from './seed.ts'
 import {
   createStore,
-  type BookingInterval,
+  type BookingRecord,
   type MeetingType,
 } from './store.ts'
 
@@ -155,7 +155,23 @@ async function getAvailability(
   return response.json() as AvailabilityBody
 }
 
-function startAt(instant: string, bookings: BookingInterval[] = []) {
+function storedBooking(
+  meetingTypeId: string,
+  start: string,
+  end: string,
+): BookingRecord {
+  return {
+    id: `seed-${start}`,
+    meetingTypeId,
+    start,
+    end,
+    guestName: 'Тестовый Гость',
+    phone: '+79000000000',
+    createdAt: '2026-12-11T05:00:00Z',
+  }
+}
+
+function startAt(instant: string, bookings: BookingRecord[] = []) {
   return startApp({
     now: () => Temporal.Instant.from(instant),
     store: createStore(SEED_MEETING_TYPES, bookings),
@@ -280,12 +296,12 @@ describe('GET /api/meeting-types/:id/availability', () => {
   })
 
   it('исключает слоты, пересекающиеся с записью, но разрешает смежные', async () => {
-    const bookings: BookingInterval[] = [
-      {
-        meetingTypeId: 'consultation',
-        start: '2026-12-11T08:00:00Z',
-        end: '2026-12-11T08:30:00Z',
-      },
+    const bookings = [
+      storedBooking(
+        'consultation',
+        '2026-12-11T08:00:00Z',
+        '2026-12-11T08:30:00Z',
+      ),
     ]
     const app = startAt('2026-12-11T05:00:00Z', bookings)
 
@@ -297,12 +313,12 @@ describe('GET /api/meeting-types/:id/availability', () => {
   })
 
   it('блокирует частичные наложения для другого типа из общей занятости', async () => {
-    const bookings: BookingInterval[] = [
-      {
-        meetingTypeId: 'intro',
-        start: '2026-12-11T08:15:00Z',
-        end: '2026-12-11T08:45:00Z',
-      },
+    const bookings = [
+      storedBooking(
+        'intro',
+        '2026-12-11T08:15:00Z',
+        '2026-12-11T08:45:00Z',
+      ),
     ]
     const app = startAt('2026-12-11T05:00:00Z', bookings)
 
@@ -326,6 +342,315 @@ describe('GET /api/meeting-types/:id/availability', () => {
     expect(response.statusCode).toBe(404)
     expect(response.json()).toMatchObject({
       error: { code: 'MEETING_TYPE_NOT_FOUND' },
+    })
+  })
+})
+
+const BOOKING_NOW = '2026-12-11T05:00:00Z'
+
+type BookingBody = {
+  id: string
+  meetingTypeId: string
+  meetingTypeName: string
+  start: string
+  end: string
+  guestName: string
+  phone: string
+  createdAt: string
+}
+
+function bookingApp(bookings: BookingRecord[] = []) {
+  return startApp({
+    now: () => Temporal.Instant.from(BOOKING_NOW),
+    store: createStore(SEED_MEETING_TYPES, bookings),
+  })
+}
+
+function postBooking(app: FastifyInstance, payload: unknown) {
+  return app.inject({
+    method: 'POST',
+    url: '/api/bookings',
+    payload: payload as Record<string, unknown>,
+  })
+}
+
+function validBooking(overrides: Record<string, unknown> = {}) {
+  return {
+    meetingTypeId: 'intro',
+    start: '2026-12-11T06:00:00Z',
+    guestName: 'Анна Петрова',
+    phone: '+7 900 123-45-67',
+    ...overrides,
+  }
+}
+
+describe('POST /api/bookings', () => {
+  it('создаёт запись и возвращает 201 с вычисленными end, createdAt и названием типа', async () => {
+    const app = bookingApp()
+
+    const response = await postBooking(
+      app,
+      validBooking({ guestName: '  Анна Петрова  ' }),
+    )
+
+    expect(response.statusCode).toBe(201)
+
+    const body = response.json() as BookingBody
+    expect(body).toMatchObject({
+      meetingTypeId: 'intro',
+      meetingTypeName: 'Знакомство',
+      start: '2026-12-11T06:00:00Z',
+      end: '2026-12-11T06:30:00Z',
+      guestName: 'Анна Петрова',
+      phone: '+79001234567',
+      createdAt: BOOKING_NOW,
+    })
+    expect(body.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    )
+  })
+
+  it('отклоняет пустые поля с 400 VALIDATION_ERROR и ошибками по полям', async () => {
+    const app = bookingApp()
+
+    const response = await postBooking(app, {})
+
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toMatchObject({
+      error: {
+        code: 'VALIDATION_ERROR',
+        fields: {
+          meetingTypeId: expect.any(String),
+          start: expect.any(String),
+          guestName: expect.any(String),
+          phone: expect.any(String),
+        },
+      },
+    })
+  })
+
+  it('валидирует длину имени и формат телефона', async () => {
+    const app = bookingApp()
+
+    const longName = await postBooking(
+      app,
+      validBooking({ guestName: 'а'.repeat(81) }),
+    )
+    expect(longName.statusCode).toBe(400)
+    expect(longName.json()).toMatchObject({
+      error: { code: 'VALIDATION_ERROR', fields: { guestName: expect.any(String) } },
+    })
+
+    const badPhone = await postBooking(
+      app,
+      validBooking({ phone: '12-34' }),
+    )
+    expect(badPhone.statusCode).toBe(400)
+    expect(badPhone.json()).toMatchObject({
+      error: { code: 'VALIDATION_ERROR', fields: { phone: expect.any(String) } },
+    })
+  })
+
+  it('отклоняет невалидный ISO-старт как 400', async () => {
+    const app = bookingApp()
+
+    const response = await postBooking(
+      app,
+      validBooking({ start: 'not-an-instant' }),
+    )
+
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toMatchObject({
+      error: { code: 'VALIDATION_ERROR', fields: { start: expect.any(String) } },
+    })
+  })
+
+  it('приводит телефон к виду «+» и цифры', async () => {
+    const app = bookingApp()
+
+    const response = await postBooking(
+      app,
+      validBooking({ phone: '+7 (900) 123-45-67' }),
+    )
+
+    expect(response.statusCode).toBe(201)
+    expect((response.json() as BookingBody).phone).toBe('+79001234567')
+  })
+
+  it('возвращает 404 MEETING_TYPE_NOT_FOUND для неизвестного типа', async () => {
+    const app = bookingApp()
+
+    const response = await postBooking(
+      app,
+      validBooking({ meetingTypeId: 'unknown' }),
+    )
+
+    expect(response.statusCode).toBe(404)
+    expect(response.json()).toMatchObject({
+      error: { code: 'MEETING_TYPE_NOT_FOUND' },
+    })
+  })
+
+  it.each([
+    ['не по 30-минутной сетке', { start: '2026-12-11T06:15:00Z' }],
+    ['вне 14-дневного окна', { start: '2026-12-25T06:00:00Z' }],
+    ['в прошлом', { start: '2026-12-10T06:00:00Z' }],
+    ['ровно сейчас', { start: BOOKING_NOW }],
+    [
+      'не влезает до 18:00',
+      { meetingTypeId: 'consultation', start: '2026-12-11T14:30:00Z' },
+    ],
+  ])('возвращает 409 SLOT_UNAVAILABLE: %s', async (_name, overrides) => {
+    const app = bookingApp()
+
+    const response = await postBooking(app, validBooking(overrides))
+
+    expect(response.statusCode).toBe(409)
+    expect(response.json()).toMatchObject({
+      error: { code: 'SLOT_UNAVAILABLE' },
+    })
+  })
+
+  it('возвращает 409, когда слот уже занят записью другого типа', async () => {
+    const app = bookingApp([
+      storedBooking(
+        'consultation',
+        '2026-12-11T06:00:00Z',
+        '2026-12-11T07:00:00Z',
+      ),
+    ])
+
+    const response = await postBooking(app, validBooking())
+
+    expect(response.statusCode).toBe(409)
+    expect(response.json()).toMatchObject({
+      error: { code: 'SLOT_UNAVAILABLE' },
+    })
+  })
+
+  it('разрешает смежные слоты: следующая встреча начинается в момент окончания', async () => {
+    const app = bookingApp()
+
+    const first = await postBooking(app, validBooking())
+    const second = await postBooking(
+      app,
+      validBooking({ start: '2026-12-11T06:30:00Z' }),
+    )
+
+    expect(first.statusCode).toBe(201)
+    expect(second.statusCode).toBe(201)
+  })
+
+  it('вычитает созданную запись из доступности', async () => {
+    const app = bookingApp()
+
+    const created = await postBooking(app, validBooking())
+    expect(created.statusCode).toBe(201)
+
+    const { days } = await getAvailability(app, 'intro')
+    const starts = (days[0]?.slots ?? []).map((slot) => slot.start)
+
+    expect(starts).not.toContain('2026-12-11T06:00:00Z')
+    expect(starts).toContain('2026-12-11T06:30:00Z')
+  })
+
+  it('блокирует частичное наложение другого типа в доступности', async () => {
+    const app = bookingApp()
+
+    const created = await postBooking(
+      app,
+      validBooking({
+        meetingTypeId: 'consultation',
+        start: '2026-12-11T06:00:00Z',
+      }),
+    )
+    expect(created.statusCode).toBe(201)
+
+    const { days } = await getAvailability(app, 'intro')
+    const starts = (days[0]?.slots ?? []).map((slot) => slot.start)
+
+    expect(starts).not.toContain('2026-12-11T06:00:00Z')
+    expect(starts).not.toContain('2026-12-11T06:30:00Z')
+    expect(starts).toContain('2026-12-11T07:00:00Z')
+  })
+
+  it('при двух одновременных одинаковых POST отдаёт один 201 и один 409', async () => {
+    const app = bookingApp()
+
+    const responses = await Promise.all([
+      postBooking(app, validBooking()),
+      postBooking(app, validBooking()),
+    ])
+
+    expect(
+      responses.map((response) => response.statusCode).sort(),
+    ).toEqual([201, 409])
+  })
+
+  it('при десяти одновременных одинаковых POST отдаёт ровно один 201', async () => {
+    const app = bookingApp()
+
+    const responses = await Promise.all(
+      Array.from({ length: 10 }, () => postBooking(app, validBooking())),
+    )
+    const statuses = responses.map((response) => response.statusCode)
+
+    expect(statuses.filter((status) => status === 201)).toHaveLength(1)
+    expect(statuses.filter((status) => status === 409)).toHaveLength(9)
+  })
+
+  it('разрешает занять смежные слоты одновременно', async () => {
+    const app = bookingApp()
+
+    const responses = await Promise.all([
+      postBooking(app, validBooking()),
+      postBooking(app, validBooking({ start: '2026-12-11T06:30:00Z' })),
+    ])
+
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([
+      201,
+      201,
+    ])
+  })
+
+  it('при одновременном частичном наложении отдаёт один 201 и один 409', async () => {
+    const app = bookingApp()
+
+    const responses = await Promise.all([
+      postBooking(
+        app,
+        validBooking({
+          meetingTypeId: 'consultation',
+          start: '2026-12-11T06:00:00Z',
+        }),
+      ),
+      postBooking(
+        app,
+        validBooking({
+          meetingTypeId: 'deep-dive',
+          start: '2026-12-11T06:30:00Z',
+        }),
+      ),
+    ])
+
+    expect(
+      responses.map((response) => response.statusCode).sort(),
+    ).toEqual([201, 409])
+  })
+
+  it('отклоняет некорректный JSON как 400 VALIDATION_ERROR', async () => {
+    const app = bookingApp()
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/bookings',
+      headers: { 'content-type': 'application/json' },
+      payload: '{"meetingTypeId":',
+    })
+
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toMatchObject({
+      error: { code: 'VALIDATION_ERROR' },
     })
   })
 })

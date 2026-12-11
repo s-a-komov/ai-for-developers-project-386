@@ -9,6 +9,7 @@ import {
   validateCreateMeetingType,
 } from '../src/shared/meeting-type.ts'
 import { computeAvailability } from './availability.ts'
+import { attemptBooking, validateBookingRequest } from './booking.ts'
 import { OWNER_PROFILE } from './domain.ts'
 import { createSeededStore } from './seed.ts'
 import {
@@ -20,8 +21,17 @@ import {
 } from './store.ts'
 
 type Availability = components['schemas']['Availability']
+type Booking = components['schemas']['Booking']
 type MeetingTypeList = components['schemas']['MeetingTypeList']
 type ApiErrorResponse = components['schemas']['ApiErrorResponse']
+
+function apiError(
+  code: string,
+  message: string,
+  fields?: Record<string, string>,
+): ApiErrorResponse {
+  return { error: { code, message, ...(fields ? { fields } : {}) } }
+}
 
 export interface AppOptions {
   /** Чистое или заранее подготовленное хранилище для тестов. */
@@ -39,14 +49,15 @@ export function createApp(options: AppOptions = {}): FastifyInstance {
   app.decorate('clock', clock)
 
   app.setErrorHandler((error: FastifyError, _request, reply) => {
-    if (error.code === 'FST_ERR_CTP_INVALID_JSON_BODY') {
-      reply.code(400).send({
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: 'Некорректное тело запроса.',
-          fields: {},
-        },
-      } satisfies ApiErrorResponse)
+    if (
+      error.code === 'FST_ERR_CTP_INVALID_JSON_BODY' ||
+      error.code === 'FST_ERR_CTP_EMPTY_JSON_BODY'
+    ) {
+      reply
+        .code(400)
+        .send(
+          apiError('VALIDATION_ERROR', 'Некорректное тело запроса.', {}),
+        )
       return
     }
 
@@ -66,12 +77,7 @@ export function createApp(options: AppOptions = {}): FastifyInstance {
 
       if (!meetingType) {
         reply.code(404)
-        return {
-          error: {
-            code: 'MEETING_TYPE_NOT_FOUND',
-            message: 'Тип встречи не найден.',
-          },
-        } satisfies ApiErrorResponse
+        return apiError('MEETING_TYPE_NOT_FOUND', 'Тип встречи не найден.')
       }
 
       return {
@@ -87,13 +93,11 @@ export function createApp(options: AppOptions = {}): FastifyInstance {
     if (!validation.ok) {
       reply.code(400)
 
-      return {
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: 'Проверьте поля формы.',
-          fields: validation.fields,
-        },
-      } satisfies ApiErrorResponse
+      return apiError(
+        'VALIDATION_ERROR',
+        'Проверьте поля формы.',
+        validation.fields,
+      )
     }
 
     const conflict = findMeetingTypeConflict(store, validation.meetingType)
@@ -105,17 +109,52 @@ export function createApp(options: AppOptions = {}): FastifyInstance {
           ? MEETING_TYPE_MESSAGES.idTaken
           : MEETING_TYPE_MESSAGES.nameTaken
 
-      return {
-        error: {
-          code: 'MEETING_TYPE_EXISTS',
-          message,
-          fields: { [conflict]: message },
-        },
-      } satisfies ApiErrorResponse
+      return apiError('MEETING_TYPE_EXISTS', message, { [conflict]: message })
     }
 
     reply.code(201)
     return addMeetingType(store, validation.meetingType)
+  })
+
+  app.post<{ Body: unknown }>('/api/bookings', (request, reply) => {
+    const validation = validateBookingRequest(request.body)
+
+    if (!validation.ok) {
+      reply.code(400)
+      return apiError(
+        'VALIDATION_ERROR',
+        'Проверьте заполнение полей.',
+        validation.fields,
+      )
+    }
+
+    const meetingType = findMeetingType(
+      store,
+      validation.input.meetingTypeId,
+    )
+
+    if (!meetingType) {
+      reply.code(404)
+      return apiError('MEETING_TYPE_NOT_FOUND', 'Тип встречи не найден.')
+    }
+
+    const booking: Booking | null = attemptBooking(
+      store,
+      meetingType,
+      validation.input,
+      clock(),
+    )
+
+    if (!booking) {
+      reply.code(409)
+      return apiError(
+        'SLOT_UNAVAILABLE',
+        'Этот слот недоступен. Выберите другое время.',
+      )
+    }
+
+    reply.code(201)
+    return booking
   })
 
   return app

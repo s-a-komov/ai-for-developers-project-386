@@ -318,6 +318,175 @@ describe('/book/:meetingTypeId', () => {
   })
 })
 
+describe('форма записи', () => {
+  async function openBookingDialog(time = '09:00') {
+    renderAt('/book/intro')
+
+    await screen.findByRole('heading', { level: 1, name: 'Знакомство' })
+    fireEvent.click(screen.getByRole('button', { name: time }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Запись на встречу' }),
+    ).toBeInTheDocument()
+  }
+
+  function fillForm(name: string, phone: string) {
+    fireEvent.change(screen.getByLabelText('Имя'), {
+      target: { value: name },
+    })
+    fireEvent.change(screen.getByLabelText('Телефон'), {
+      target: { value: phone },
+    })
+  }
+
+  it('открывается по клику на слот и валидирует имя и телефон', async () => {
+    mockApi()
+    await openBookingDialog()
+
+    expect(
+      screen.getByText('Знакомство · 11 декабря, 09:00–09:30'),
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Записаться' }))
+
+    expect(await screen.findByText('Укажите имя')).toBeInTheDocument()
+    expect(screen.getByText('Укажите телефон')).toBeInTheDocument()
+
+    fillForm('а'.repeat(81), '12-34')
+    fireEvent.click(screen.getByRole('button', { name: 'Записаться' }))
+
+    expect(
+      await screen.findByText('Имя не длиннее 80 символов'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Телефон в формате +7 900 123-45-67'),
+    ).toBeInTheDocument()
+  })
+
+  it('после успешной отправки показывает подтверждение с деталями', async () => {
+    mockApi({ booking: 'success' })
+    await openBookingDialog()
+
+    fillForm('  Анна Петрова  ', '+7 900 123-45-67')
+    fireEvent.click(screen.getByRole('button', { name: 'Записаться' }))
+
+    expect(await screen.findByText('Вы записаны')).toBeInTheDocument()
+    expect(
+      screen.getByText('Встреча добавлена в календарь владельца.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Знакомство · 11 декабря, 09:00–09:30'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Анна Петрова')).toBeInTheDocument()
+    expect(screen.getByText('+79001234567')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Записаться ещё' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'На главную' }),
+    ).toBeInTheDocument()
+  })
+
+  it('блокирует кнопку и показывает «Записываем…» на время запроса', async () => {
+    mockApi({ booking: 'pending' })
+    await openBookingDialog()
+
+    fillForm('Анна Петрова', '+7 900 123-45-67')
+    fireEvent.click(screen.getByRole('button', { name: 'Записаться' }))
+
+    const pendingButton = await screen.findByRole('button', {
+      name: 'Записываем…',
+    })
+    expect(pendingButton).toBeDisabled()
+  })
+
+  it('при 409 показывает тост, закрывает диалог, обновляет слоты и сохраняет день', async () => {
+    mockApi({ booking: 'conflict' })
+    renderAt('/book/intro')
+
+    await screen.findByRole('heading', { level: 1, name: 'Знакомство' })
+    fireEvent.click(dayButton('2026-12-13'))
+    fireEvent.click(screen.getByRole('button', { name: '12:00' }))
+
+    await screen.findByRole('heading', { name: 'Запись на встречу' })
+    fillForm('Анна Петрова', '+7 900 123-45-67')
+    fireEvent.click(screen.getByRole('button', { name: 'Записаться' }))
+
+    expect(
+      await screen.findByText(
+        'Этот слот только что заняли. Выберите другое время.',
+      ),
+    ).toBeInTheDocument()
+
+    expect(
+      screen.queryByRole('heading', { name: 'Запись на встречу' }),
+    ).not.toBeInTheDocument()
+
+    expect(
+      await screen.findByRole('button', { name: '12:30' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: '12:00' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText('13 декабря')).toBeInTheDocument()
+  })
+
+  it('«Записаться ещё» закрывает подтверждение и обновляет доступность', async () => {
+    mockApi({ booking: 'success' })
+    await openBookingDialog()
+
+    fillForm('Анна Петрова', '+7 900 123-45-67')
+    fireEvent.click(screen.getByRole('button', { name: 'Записаться' }))
+    await screen.findByText('Вы записаны')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Записаться ещё' }))
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Знакомство' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText('Вы записаны'),
+    ).not.toBeInTheDocument()
+    expect(
+      await screen.findByRole('button', { name: '09:30' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: '09:00' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('«На главную» возвращает на лендинг', async () => {
+    mockApi({ booking: 'success' })
+    await openBookingDialog()
+
+    fillForm('Анна Петрова', '+7 900 123-45-67')
+    fireEvent.click(screen.getByRole('button', { name: 'Записаться' }))
+    await screen.findByText('Вы записаны')
+
+    fireEvent.click(screen.getByRole('link', { name: 'На главную' }))
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Запись на звонок за минуту',
+      }),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('футер', () => {
+  it('берёт имя владельца из GET /api/owner', async () => {
+    mockApi({
+      owner: { ...OWNER_FIXTURE, name: 'Тестовый Владелец' },
+    })
+    renderAt('/')
+
+    expect(
+      await screen.findByText('Тестовый Владелец · Europe/Moscow'),
+    ).toBeInTheDocument()
+  })
+})
+
 describe('/owner — создание типа встречи', () => {
   function fillForm(values: {
     id?: string
@@ -460,18 +629,5 @@ describe('/owner — создание типа встречи', () => {
     expect(pendingButton).toBeDisabled()
     expect(pendingButton).toHaveAttribute('aria-busy', 'true')
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
-  })
-})
-
-describe('футер', () => {
-  it('берёт имя владельца из GET /api/owner', async () => {
-    mockApi({
-      owner: { ...OWNER_FIXTURE, name: 'Тестовый Владелец' },
-    })
-    renderAt('/')
-
-    expect(
-      await screen.findByText('Тестовый Владелец · Europe/Moscow'),
-    ).toBeInTheDocument()
   })
 })

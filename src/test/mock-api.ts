@@ -2,6 +2,8 @@ import { vi } from 'vitest'
 
 import type {
   Availability,
+  Booking,
+  CreateBookingRequest,
   MeetingType,
   OwnerProfile,
   Slot,
@@ -41,6 +43,7 @@ export const MEETING_TYPES_FIXTURE: MeetingType[] = [
 type MeetingTypesOption = MeetingType[] | 'error' | 'pending'
 
 type AvailabilityOption = Availability | 'error' | 'pending' | 'not-found'
+type BookingOption = 'success' | 'conflict' | 'error' | 'pending'
 
 export interface MockApiOptions {
   owner?: OwnerProfile | 'error'
@@ -50,6 +53,8 @@ export interface MockApiOptions {
   availability?: AvailabilityOption
   /** Сколько первых запросов доступности завершить ошибкой. */
   availabilityFailures?: number
+  /** Поведение POST /api/bookings; успешная запись вычитается из доступности. */
+  booking?: BookingOption
   /** POST /api/meeting-types никогда не завершится (для проверки ожидания). */
   createPending?: boolean
 }
@@ -157,8 +162,10 @@ export function mockApi(options: MockApiOptions = {}) {
     ? 'list'
     : meetingTypesOption
   const availability = options.availability ?? AVAILABILITY_FIXTURE
+  const booking = options.booking ?? 'success'
   let failures = options.meetingTypesFailures ?? 0
   let availabilityFailures = options.availabilityFailures ?? 0
+  const bookedStarts = new Set<string>()
 
   const fetchMock = vi.fn(
     async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -166,6 +173,51 @@ export function mockApi(options: MockApiOptions = {}) {
 
       if (url.endsWith('/api/owner')) {
         return owner === 'error' ? jsonResponse({}, 500) : jsonResponse(owner)
+      }
+
+      if (url.endsWith('/api/bookings') && init?.method === 'POST') {
+        if (booking === 'pending') {
+          return new Promise<Response>(() => {})
+        }
+
+        if (booking === 'error') {
+          return jsonResponse({}, 500)
+        }
+
+        const request = JSON.parse(String(init.body)) as CreateBookingRequest
+        const meetingType = meetingTypes.find(
+          (candidate) => candidate.id === request.meetingTypeId,
+        )
+        bookedStarts.add(request.start)
+
+        if (booking === 'conflict') {
+          return jsonResponse(
+            {
+              error: {
+                code: 'SLOT_UNAVAILABLE',
+                message: 'Этот слот недоступен.',
+              },
+            },
+            409,
+          )
+        }
+
+        const end = new Date(
+          new Date(request.start).getTime() +
+            (meetingType?.durationMinutes ?? 30) * 60_000,
+        ).toISOString()
+        const created: Booking = {
+          id: '11111111-1111-4111-8111-111111111111',
+          meetingTypeId: request.meetingTypeId,
+          meetingTypeName: meetingType?.name ?? request.meetingTypeId,
+          start: request.start,
+          end,
+          guestName: request.guestName.trim(),
+          phone: request.phone.replace(/[^\d+]/g, ''),
+          createdAt: '2026-12-11T05:00:00Z',
+        }
+
+        return jsonResponse(created, 201)
       }
 
       if (
@@ -252,7 +304,12 @@ export function mockApi(options: MockApiOptions = {}) {
           )
         }
 
-        return jsonResponse(availability)
+        const days = availability.days.map((day) => ({
+          ...day,
+          slots: day.slots.filter((slot) => !bookedStarts.has(slot.start)),
+        }))
+
+        return jsonResponse({ ...availability, days })
       }
 
       throw new Error(`Unexpected request: ${url}`)

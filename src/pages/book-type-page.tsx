@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { ApiErrorState, LoadingState } from '@/components/api-state'
+import { BookingDialog } from '@/components/booking-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
@@ -14,7 +15,12 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { useAsyncData } from '@/hooks/use-async-data'
-import { ApiError, getAvailability, type Availability } from '@/lib/api'
+import {
+  ApiError,
+  getAvailability,
+  type Availability,
+  type Slot,
+} from '@/lib/api'
 import {
   formatDayLabel,
   formatDuration,
@@ -65,17 +71,30 @@ function NoSlots() {
   )
 }
 
-function AvailabilityView({ availability }: { availability: Availability }) {
+interface AvailabilityViewProps {
+  availability: Availability
+  selectedDate: string | null
+  onSelectedDateChange: (date: string) => void
+  onRefresh: () => void
+}
+
+function AvailabilityView({
+  availability,
+  selectedDate,
+  onSelectedDateChange,
+  onRefresh,
+}: AvailabilityViewProps) {
   const { meetingType, days } = availability
   const windowStart = days[0]?.date
   const windowEnd = days.at(-1)?.date
+  const [activeSlot, setActiveSlot] = useState<Slot | null>(null)
+  const [dialogOpen, setDialogOpen] = useState(false)
 
   const datesWithSlots = useMemo(
     () => days.filter((day) => day.slots.length > 0).map((day) => day.date),
     [days],
   )
   const defaultDate = datesWithSlots[0] ?? windowStart
-  const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const activeDate =
     selectedDate && days.some((day) => day.date === selectedDate)
       ? selectedDate
@@ -83,6 +102,21 @@ function AvailabilityView({ availability }: { availability: Availability }) {
 
   const selectedDay = days.find((day) => day.date === activeDate)
   const totalSlots = days.reduce((sum, day) => sum + day.slots.length, 0)
+
+  function closeDialog() {
+    setDialogOpen(false)
+    setActiveSlot(null)
+  }
+
+  function handleSlotTaken() {
+    closeDialog()
+    onRefresh()
+  }
+
+  function handleBookAnother() {
+    closeDialog()
+    onRefresh()
+  }
 
   return (
     <div className="space-y-8">
@@ -119,7 +153,7 @@ function AvailabilityView({ availability }: { availability: Availability }) {
                 defaultMonth={parseDateKey(defaultDate ?? windowStart)}
                 onSelect={(date) => {
                   if (date) {
-                    setSelectedDate(toDateKey(date))
+                    onSelectedDateChange(toDateKey(date))
                   }
                 }}
                 disabled={{
@@ -161,6 +195,10 @@ function AvailabilityView({ availability }: { availability: Availability }) {
                           key={slot.start}
                           type="button"
                           variant="outline"
+                          onClick={() => {
+                            setActiveSlot(slot)
+                            setDialogOpen(true)
+                          }}
                         >
                           {formatMoscowTime(slot.start)}
                         </Button>
@@ -173,12 +211,36 @@ function AvailabilityView({ availability }: { availability: Availability }) {
           </section>
         </div>
       ) : null}
+
+      {activeSlot && selectedDay ? (
+        <BookingDialog
+          open={dialogOpen}
+          onOpenChange={(next) => {
+            if (next) {
+              setDialogOpen(true)
+            } else {
+              closeDialog()
+            }
+          }}
+          meetingType={meetingType}
+          date={selectedDay.date}
+          slot={activeSlot}
+          onSlotTaken={handleSlotTaken}
+          onBookAnother={handleBookAnother}
+        />
+      ) : null}
     </div>
   )
 }
 
 export function BookTypePage() {
   const { meetingTypeId = '' } = useParams()
+  const [selection, setSelection] = useState<{
+    meetingTypeId: string
+    date: string | null
+  }>({ meetingTypeId, date: null })
+  const selectedDate =
+    selection.meetingTypeId === meetingTypeId ? selection.date : null
   const load = useCallback(
     (signal: AbortSignal) => getAvailability(meetingTypeId, signal),
     [meetingTypeId],
@@ -202,5 +264,14 @@ export function BookTypePage() {
     )
   }
 
-  return <AvailabilityView availability={state.data} />
+  return (
+    <AvailabilityView
+      availability={state.data}
+      selectedDate={selectedDate}
+      onSelectedDateChange={(date) =>
+        setSelection({ meetingTypeId, date })
+      }
+      onRefresh={retry}
+    />
+  )
 }
