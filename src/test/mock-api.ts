@@ -162,11 +162,10 @@ export const SPARSE_AVAILABILITY_FIXTURE: Availability = {
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
-  return {
-    ok: status >= 200 && status < 300,
+  return new Response(JSON.stringify(body), {
     status,
-    json: async () => body,
-  } as Response
+    headers: { 'Content-Type': 'application/json' },
+  })
 }
 
 function conflictResponse(field: 'id' | 'name', message: string): Response {
@@ -182,7 +181,7 @@ function conflictResponse(field: 'id' | 'name', message: string): Response {
   )
 }
 
-function requestUrl(input: RequestInfo | URL): string {
+export function requestUrl(input: RequestInfo | URL): string {
   if (typeof input === 'string') {
     return input
   }
@@ -192,6 +191,30 @@ function requestUrl(input: RequestInfo | URL): string {
   }
 
   return input.url
+}
+
+function isRequest(input: RequestInfo | URL): input is Request {
+  return typeof Request !== 'undefined' && input instanceof Request
+}
+
+/** Сгенерированный SDK передаёт `Request` целиком, без второго аргумента. */
+export function requestMethod(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): string {
+  const method = init?.method ?? (isRequest(input) ? input.method : 'GET')
+  return method.toUpperCase()
+}
+
+async function requestBody(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<string> {
+  if (init?.body !== undefined && init.body !== null) {
+    return typeof init.body === 'string' ? init.body : String(init.body)
+  }
+
+  return isRequest(input) ? input.text() : ''
 }
 
 /** Мокает `fetch` на публичные эндпоинты API. */
@@ -249,7 +272,7 @@ export function mockApi(options: MockApiOptions = {}) {
         return owner === 'error' ? jsonResponse({}, 500) : jsonResponse(owner)
       }
 
-      if (url.endsWith('/api/bookings') && init?.method === 'POST') {
+      if (url.endsWith('/api/bookings') && requestMethod(input, init) === 'POST') {
         if (booking === 'pending') {
           return new Promise<Response>(() => {})
         }
@@ -258,7 +281,9 @@ export function mockApi(options: MockApiOptions = {}) {
           return jsonResponse({}, 500)
         }
 
-        const request = JSON.parse(String(init.body)) as CreateBookingRequest
+        const request = JSON.parse(
+          await requestBody(input, init),
+        ) as CreateBookingRequest
         const meetingType = meetingTypes.find(
           (candidate) => candidate.id === request.meetingTypeId,
         )
@@ -296,13 +321,15 @@ export function mockApi(options: MockApiOptions = {}) {
 
       if (
         url.endsWith('/api/meeting-types') &&
-        init?.method === 'POST'
+        requestMethod(input, init) === 'POST'
       ) {
         if (options.createPending) {
           return new Promise<Response>(() => {})
         }
 
-        const payload = JSON.parse(String(init.body)) as MeetingType
+        const payload = JSON.parse(
+          await requestBody(input, init),
+        ) as MeetingType
         const id = payload.id.trim()
         const name = payload.name.trim()
 
