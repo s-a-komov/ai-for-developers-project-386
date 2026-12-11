@@ -97,6 +97,15 @@ mise daemons stop     # остановить
 mise run build
 ```
 
+## Docker
+
+```bash
+docker build -t booking-calendar .
+docker run --rm -p 3000:3000 booking-calendar
+```
+
+Приложение — http://127.0.0.1:3000: Fastify отдаёт API и собранный SPA с fallback на `index.html`. В окружении с TLS-инспекцией сборка может требовать `--build-arg INSECURE_TLS=true`.
+
 ## Проверки
 
 Полный гейт:
