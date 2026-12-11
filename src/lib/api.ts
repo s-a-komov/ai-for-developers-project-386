@@ -1,19 +1,38 @@
-import type { components } from '@/shared/api.types'
+import {
+  apiCreateBooking,
+  apiCreateMeetingType,
+  apiGetMeetingTypeAvailability,
+  apiGetOwner,
+  apiListMeetingTypes,
+  apiListOwnerMeetings,
+  type ApiErrorResponse,
+  type Availability,
+  type Booking,
+  type CreateBookingRequest,
+  type CreateMeetingTypeRequest,
+  type Day,
+  type MeetingType,
+  type MeetingTypeList,
+  type OwnerMeeting,
+  type OwnerMeetingList,
+  type OwnerProfile,
+  type Slot,
+} from '@/client'
+import { client } from '@/client/client.gen'
 
-export type OwnerProfile = components['schemas']['OwnerProfile']
-export type MeetingType = components['schemas']['MeetingType']
-export type MeetingTypeList = components['schemas']['MeetingTypeList']
-export type Availability = components['schemas']['Availability']
-export type Day = components['schemas']['Day']
-export type Slot = components['schemas']['Slot']
-export type CreateBookingRequest = components['schemas']['CreateBookingRequest']
-export type Booking = components['schemas']['Booking']
-export type OwnerMeeting = components['schemas']['OwnerMeeting']
-export type OwnerMeetingList = components['schemas']['OwnerMeetingList']
-export type CreateMeetingTypeRequest =
-  components['schemas']['CreateMeetingTypeRequest']
-
-type ApiErrorBody = components['schemas']['ApiErrorResponse']
+export type {
+  Availability,
+  Booking,
+  CreateBookingRequest,
+  CreateMeetingTypeRequest,
+  Day,
+  MeetingType,
+  MeetingTypeList,
+  OwnerMeeting,
+  OwnerMeetingList,
+  OwnerProfile,
+  Slot,
+}
 
 export interface ApiErrorDetails {
   code?: string
@@ -35,78 +54,67 @@ export class ApiError extends Error {
   }
 }
 
-async function readError(response: Response): Promise<ApiErrorDetails> {
-  try {
-    const body = (await response.json()) as Partial<ApiErrorBody>
-    const error = body.error
+/**
+ * Let the generated client build absolute same-origin URLs: in the browser the
+ * `/api` requests still go through the Vite proxy, and under jsdom `fetch`
+ * receives a URL it can parse.
+ */
+const origin = typeof window === 'undefined' ? '' : window.location.origin
+client.setConfig({ baseUrl: origin })
 
-    if (error) {
-      return {
-        code: error.code,
-        message: error.message,
-        fields: error.fields,
-      }
+type SdkResult<T> = Promise<{
+  data?: T
+  error?: unknown
+  response?: Response
+}>
+
+function toApiError(response: Response, body: unknown): ApiError {
+  const error =
+    typeof body === 'object' && body !== null
+      ? (body as Partial<ApiErrorResponse>).error
+      : undefined
+
+  return new ApiError(response.status, {
+    code: error?.code,
+    message: error?.message,
+    fields: error?.fields,
+  })
+}
+
+/**
+ * Adapts the generated SDK result to the public API: resolves the response body
+ * or throws `ApiError` for HTTP failures. Network and abort errors are rethrown
+ * unchanged, so callers keep the usual `AbortError` semantics.
+ */
+async function unwrap<T>(result: SdkResult<T>): Promise<T> {
+  const { data, error, response } = await result
+
+  if (error !== undefined) {
+    if (response === undefined) {
+      throw error
     }
-  } catch {
-    // Тело ошибки может быть не JSON: оставляем только статус.
+
+    throw toApiError(response, error)
   }
 
-  return {}
-}
-
-async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(path, {
-    signal,
-    headers: { Accept: 'application/json' },
-  })
-
-  if (!response.ok) {
-    throw new ApiError(response.status, await readError(response))
-  }
-
-  return (await response.json()) as T
-}
-
-async function postJson<T>(
-  path: string,
-  body: unknown,
-  signal?: AbortSignal,
-): Promise<T> {
-  const response = await fetch(path, {
-    method: 'POST',
-    signal,
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
-  })
-
-  if (!response.ok) {
-    throw new ApiError(response.status, await readError(response))
-  }
-
-  return (await response.json()) as T
+  return data as T
 }
 
 export function getOwner(signal?: AbortSignal): Promise<OwnerProfile> {
-  return getJson<OwnerProfile>('/api/owner', signal)
+  return unwrap(apiGetOwner({ signal }))
 }
 
 export async function getOwnerMeetings(
   signal?: AbortSignal,
 ): Promise<OwnerMeeting[]> {
-  const response = await getJson<OwnerMeetingList>(
-    '/api/owner/meetings',
-    signal,
-  )
+  const response = await unwrap(apiListOwnerMeetings({ signal }))
   return response.meetings
 }
 
 export async function getMeetingTypes(
   signal?: AbortSignal,
 ): Promise<MeetingType[]> {
-  const response = await getJson<MeetingTypeList>('/api/meeting-types', signal)
+  const response = await unwrap(apiListMeetingTypes({ signal }))
   return response.meetingTypes
 }
 
@@ -114,9 +122,11 @@ export function getAvailability(
   meetingTypeId: string,
   signal?: AbortSignal,
 ): Promise<Availability> {
-  return getJson<Availability>(
-    `/api/meeting-types/${encodeURIComponent(meetingTypeId)}/availability`,
-    signal,
+  return unwrap(
+    apiGetMeetingTypeAvailability({
+      path: { id: meetingTypeId },
+      signal,
+    }),
   )
 }
 
@@ -124,11 +134,11 @@ export function createBooking(
   input: CreateBookingRequest,
   signal?: AbortSignal,
 ): Promise<Booking> {
-  return postJson<Booking>('/api/bookings', input, signal)
+  return unwrap(apiCreateBooking({ body: input, signal }))
 }
 
 export function createMeetingType(
   input: CreateMeetingTypeRequest,
 ): Promise<MeetingType> {
-  return postJson<MeetingType>('/api/meeting-types', input)
+  return unwrap(apiCreateMeetingType({ body: input }))
 }

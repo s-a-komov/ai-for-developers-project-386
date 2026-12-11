@@ -14,6 +14,8 @@ import {
   mockApi,
   OWNER_FIXTURE,
   OWNER_MEETINGS_FIXTURE,
+  requestMethod,
+  requestUrl,
   SPARSE_AVAILABILITY_FIXTURE,
   type MockApiOptions,
 } from '@/test/mock-api'
@@ -622,7 +624,7 @@ describe('футер', () => {
     await screen.findByText(OWNER_FIXTURE.name)
 
     const ownerRequests = fetchMock.mock.calls.filter(([input]) =>
-      String(input).endsWith('/api/owner'),
+      requestUrl(input).endsWith('/api/owner'),
     )
     expect(ownerRequests).toHaveLength(1)
   })
@@ -769,6 +771,10 @@ describe('/owner — создание типа встречи', () => {
 
     expect(pendingButton).toBeDisabled()
     expect(pendingButton).toHaveAttribute('aria-busy', 'true')
-    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
+    expect(
+      fetchMock.mock.calls.filter(
+        ([input, init]) => requestMethod(input, init) === 'POST',
+      ),
+    ).toHaveLength(1)
   })
 })

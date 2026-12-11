@@ -75,8 +75,12 @@ run = "pnpm test:e2e"
 description = "Compile TypeSpec into spec/openapi.yaml"
 run = "pnpm contract:compile"
 
+[tasks."contract:generate"]
+description = "Generate OpenAPI, shared TS types and the client SDK from TypeSpec"
+run = "pnpm contract:generate"
+
 [tasks."contract:check"]
-description = "Compile TypeSpec and check OpenAPI/TS drift"
+description = "Compile TypeSpec and check OpenAPI/types/SDK drift"
 run = [
   { task = "contract:compile" },
   "git diff --exit-code -- spec/openapi.yaml",

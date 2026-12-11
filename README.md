@@ -22,9 +22,16 @@ Web-Приложение, где владелец публикует досту�
 
 - `spec/main.tsp` — исходное описание TypeSpec (модели и шесть эндпоинтов);
 - `spec/openapi.yaml` — сгенерированный OpenAPI 3.1, закоммичен в репозиторий;
-- `src/shared/api.types.ts` — TypeScript-типы, сгенерированные из OpenAPI; их импортируют и сервер, и клиент.
+- `src/shared/api.types.ts` — TypeScript-типы, сгенерированные из OpenAPI; их импортирует сервер;
+- `src/client/` — сгенерированный типизированный клиентский SDK (`@hey-api/openapi-ts`); через него фронтенд ходит в API.
 
-Контрактная цепочка TypeSpec → OpenAPI → TypeScript-типы проверяется в `mise run check`: пересборка и `git diff` по OpenAPI, `openapi-typescript --check` и `tsc -b`. `spec/openapi.yaml` и `src/shared/api.types.ts` руками не правятся — изменения начинаются с `spec/main.tsp`. Решения об этом и о других ограничениях записаны в ADR.
+Вся цепочка TypeSpec → OpenAPI → TypeScript-типы → клиентский SDK пересобирается одной командой:
+
+```bash
+mise run contract:generate
+```
+
+`mise run check` проверяет отсутствие дрейфа: пересобирает OpenAPI (`git diff`), типы (`openapi-typescript --check`) и SDK (повторная генерация + `git diff`), а затем запускает `tsc -b`. `spec/openapi.yaml`, `src/shared/api.types.ts` и `src/client/` руками не правятся — изменения начинаются с `spec/main.tsp`. Оба генератора запускаются через `pnpm dlx` с `typescript@5.9.3`: им нужен TypeScript 5.x, а проект собирается на TypeScript 7. Решения об этом и о других ограничениях записаны в ADR.
 
 ## Документация
 
@@ -38,7 +45,7 @@ Web-Приложение, где владелец публикует досту�
 Сервер и клиент реализованы:
 
 - Node.js 26 и TypeScript 7, Fastify 5 — HTTP API;
-- TypeSpec 1.19 → OpenAPI 3.1 → сгенерированные TypeScript-типы — единый контракт;
+- TypeSpec 1.19 → OpenAPI 3.1 → сгенерированные TypeScript-типы и клиентский SDK (`@hey-api/openapi-ts`) — единый контракт;
 - Temporal в зоне `Europe/Moscow` — расчёт слотов и проверка пересечений на сервере;
 - React 19, Vite, React Router — клиент;
 - Tailwind CSS v4, shadcn/ui, `react-day-picker`, Sonner — интерфейс;
@@ -98,7 +105,7 @@ mise run build
 mise run check
 ```
 
-Он последовательно запускает установку зависимостей, проверку контракта (компиляция TypeSpec, отсутствие дрейфа OpenAPI и TS-типов), `oxlint`, `tsc -b`, API-тесты через Fastify `inject`, UI-тесты с замоканным `fetch` и браузерный сценарий Playwright (гость выбирает тип, слот, заполняет форму и видит подтверждение).
+Он последовательно запускает установку зависимостей, проверку контракта (компиляция TypeSpec, отсутствие дрейфа OpenAPI, TS-типов и клиентского SDK), `oxlint`, `tsc -b`, API-тесты через Fastify `inject`, UI-тесты с замоканным `fetch` и браузерный сценарий Playwright (гость выбирает тип, слот, заполняет форму и видит подтверждение).
 
 Быстрая версия без браузера — для pre-commit:
 
@@ -106,7 +113,7 @@ mise run check
 mise run check:fast
 ```
 
-Отдельные задачи: `mise run contract:check`, `mise run lint`, `mise run typecheck`, `mise run test:api`, `mise run test:ui`, `mise run test:browser`.
+Отдельные задачи: `mise run contract:generate`, `mise run contract:check`, `mise run lint`, `mise run typecheck`, `mise run test:api`, `mise run test:ui`, `mise run test:browser`.
 
 ### Проверка теста на конфликт слотов
 
