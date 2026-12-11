@@ -4,7 +4,7 @@
 
 Booking calendar SPA («Календарь звонков»): the owner publishes meeting types, a guest books a free slot. Product spec and Hexlet constraints live in `README.md`.
 
-The app has a real Fastify server with an in-memory store: one process, no auth. The API contract is authored in TypeSpec (`spec/`), emitted to OpenAPI (`spec/openapi.yaml`) and generated into TypeScript types (`src/shared/api.types.ts`); both server and client use those types. `GET /api/owner` returns the owner profile and schedule constants, `GET /api/meeting-types` lists the three seeded meeting types, `POST /api/meeting-types` creates one with validation and unique id/name (`400 VALIDATION_ERROR`, `409 MEETING_TYPE_EXISTS`), `GET /api/meeting-types/{id}/availability` returns 14 days of free slots computed in `Europe/Moscow`, `POST /api/bookings` books a free slot atomically (`400`, `404`, `409 SLOT_UNAVAILABLE`), and `GET /api/owner/meetings` returns every booking with `end > now` in `start` order. `/book` shows the meeting-type list, `/book/:meetingTypeId` shows the 14-day calendar, slots and booking form, and `/owner` shows the owner shell with the «Типы встреч» creation form and the «Предстоящие встречи» table/cards.
+The app has a real Fastify server with an in-memory store: one process, no auth. The API contract is authored in TypeSpec (`spec/`), emitted to OpenAPI (`spec/openapi.yaml`) and generated into TypeScript types (`src/shared/api.types.ts`); both server and client use those types. `GET /api/owner` returns the owner profile and schedule constants, `GET /api/meeting-types` lists the three seeded meeting types, `POST /api/meeting-types` creates one with validation and unique id/name (`400 VALIDATION_ERROR`, `409 MEETING_TYPE_EXISTS`), `GET /api/meeting-types/{id}/availability` returns 14 days of free slots computed in `Europe/Moscow`, `POST /api/bookings` books a free slot atomically (`400`, `404`, `409 SLOT_UNAVAILABLE`), and `GET /api/owner/meetings` returns every booking with `end > now` in `start` order. At server startup the store is seeded with three demo bookings relative to Moscow today (`seedDemoBookings: true` in `createApp`); tests opt out by default. `/book` shows the meeting-type list, `/book/:meetingTypeId` shows the 14-day calendar, slots and booking form, and `/owner` shows the owner shell with the «Типы встреч» creation form and the «Предстоящие встречи» table/cards.
 
 ## Toolchain and commands
 
@@ -72,7 +72,7 @@ Single-context: `GLOSSARY.md` at the repo root and ADRs in `docs/adr/`. See `doc
 
 - Entry: `src/main.tsx` → `src/App.tsx` (providers, router, toaster).
 - Layout/nav: `src/components/layout/*`; routes: `src/pages/*`.
-- Server: `server/index.ts` starts Fastify, `server/app.ts` is the injectable app factory, `server/store.ts` is the in-memory store, `server/seed.ts` holds the three demo meeting types.
+- Server: `server/index.ts` starts Fastify (and enables demo-booking seeding), `server/app.ts` is the injectable app factory, `server/store.ts` is the in-memory store, `server/seed.ts` holds the three demo meeting types and the three demo bookings relative to Moscow today.
 - Contract: `spec/main.tsp` + `spec/tspconfig.yaml`; generated OpenAPI in `spec/openapi.yaml`; generated types in `src/shared/api.types.ts` (do not edit by hand).
 - Client API access: `src/lib/api.ts`; async loading state: `src/hooks/use-async-data.ts`.
 - Tests: API `server/app.test.ts`, UI `src/App.test.tsx` with `src/test/mock-api.ts`, browser smoke `e2e/`.
