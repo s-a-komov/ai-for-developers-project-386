@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import App from '@/App'
@@ -7,6 +13,7 @@ import {
   MEETING_TYPES_FIXTURE,
   mockApi,
   OWNER_FIXTURE,
+  OWNER_MEETINGS_FIXTURE,
   type MockApiOptions,
 } from '@/test/mock-api'
 
@@ -176,7 +183,7 @@ describe('/owner', () => {
     )
   })
 
-  it('показывает заглушку на вкладке предстоящих встреч', async () => {
+  it('показывает предстоящие встречи таблицей и карточками', async () => {
     mockApi()
     renderAt('/owner')
 
@@ -184,11 +191,84 @@ describe('/owner', () => {
       await screen.findByRole('tab', { name: 'Предстоящие встречи' }),
     )
 
+    const table = await screen.findByRole('table')
     expect(
-      await screen.findByText(
-        'Предстоящие встречи появятся на следующем этапе.',
-      ),
+      within(table).getByRole('columnheader', { name: 'Тип встречи' }),
     ).toBeInTheDocument()
+    expect(
+      within(table).getByRole('columnheader', { name: 'Когда' }),
+    ).toBeInTheDocument()
+    expect(
+      within(table).getByRole('columnheader', { name: 'Гость' }),
+    ).toBeInTheDocument()
+    expect(
+      within(table).getByRole('columnheader', { name: 'Телефон' }),
+    ).toBeInTheDocument()
+
+    const rows = within(table).getAllByRole('row')
+    expect(rows).toHaveLength(OWNER_MEETINGS_FIXTURE.length + 1)
+
+    const firstMeeting = OWNER_MEETINGS_FIXTURE[0]!
+    const firstRow = rows[1]!
+    expect(within(firstRow).getByText('Знакомство')).toBeInTheDocument()
+    expect(
+      within(firstRow).getByText('11 декабря, 12:00–12:30'),
+    ).toBeInTheDocument()
+    expect(within(firstRow).getByText('Анна Петрова')).toBeInTheDocument()
+    expect(within(firstRow).getByText('+79001234567')).toBeInTheDocument()
+
+    const cards = screen.getByTestId('owner-meeting-cards')
+    const cardItems = within(cards).getAllByRole('listitem')
+    expect(cardItems).toHaveLength(OWNER_MEETINGS_FIXTURE.length)
+
+    const firstCard = cardItems[0]!
+    expect(within(firstCard).getByText('Знакомство')).toBeInTheDocument()
+    expect(
+      within(firstCard).getByText('11 декабря, 12:00–12:30'),
+    ).toBeInTheDocument()
+    expect(within(firstCard).getByText(firstMeeting.guestName)).toBeInTheDocument()
+    expect(within(firstCard).getByText(firstMeeting.phone)).toBeInTheDocument()
+  })
+
+  it('показывает пустое состояние, когда встреч нет', async () => {
+    mockApi({ ownerMeetings: [] })
+    renderAt('/owner')
+
+    fireEvent.mouseDown(
+      await screen.findByRole('tab', { name: 'Предстоящие встречи' }),
+    )
+
+    expect(
+      await screen.findByText('Предстоящих встреч нет.'),
+    ).toBeInTheDocument()
+  })
+
+  it('показывает загрузку, пока встречи не пришли', async () => {
+    mockApi({ ownerMeetings: 'pending' })
+    renderAt('/owner')
+
+    fireEvent.mouseDown(
+      await screen.findByRole('tab', { name: 'Предстоящие встречи' }),
+    )
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Загрузка…')
+  })
+
+  it('показывает ошибку и повторяет запрос встреч', async () => {
+    mockApi({ ownerMeetingsFailures: 1 })
+    renderAt('/owner')
+
+    fireEvent.mouseDown(
+      await screen.findByRole('tab', { name: 'Предстоящие встречи' }),
+    )
+
+    expect(
+      await screen.findByText('Не удалось загрузить встречи.'),
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    expect(await screen.findByRole('table')).toBeInTheDocument()
   })
 })
 
