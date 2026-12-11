@@ -1,9 +1,9 @@
-import { useState } from 'react'
-
-import { ApiErrorState, LoadingState } from '@/components/api-state'
+import { AsyncContent } from '@/components/async-content'
 import { CreateMeetingTypeForm } from '@/components/owner/create-meeting-type-form'
+import { useOwner } from '@/components/owner/owner-context'
 import { OwnerMeetings } from '@/components/owner/owner-meetings'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import {
   Card,
   CardContent,
@@ -17,29 +17,12 @@ import {
   TabsTrigger,
 } from '@/components/ui/tabs'
 import { useAsyncData } from '@/hooks/use-async-data'
-import { getMeetingTypes, getOwner, type MeetingType } from '@/lib/api'
+import { getMeetingTypes } from '@/lib/api'
 import { formatDuration } from '@/lib/format'
 
 export function OwnerPage() {
-  const owner = useAsyncData(getOwner)
+  const owner = useOwner()
   const meetingTypes = useAsyncData(getMeetingTypes)
-  const [createdTypes, setCreatedTypes] = useState<MeetingType[]>([])
-
-  const loadedTypes =
-    meetingTypes.state.status === 'success' ? meetingTypes.state.data : []
-  const typesById = new Map<string, MeetingType>()
-
-  for (const meetingType of loadedTypes) {
-    typesById.set(meetingType.id, meetingType)
-  }
-
-  for (const meetingType of createdTypes) {
-    typesById.set(meetingType.id, meetingType)
-  }
-
-  const allTypes = [...typesById.values()].sort(
-    (left, right) => left.durationMinutes - right.durationMinutes,
-  )
 
   return (
     <div className="space-y-8">
@@ -49,6 +32,16 @@ export function OwnerPage() {
         </h1>
         {owner.state.status === 'success' ? (
           <p className="text-muted-foreground">{owner.state.data.name}</p>
+        ) : null}
+        {owner.state.status === 'error' ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm text-muted-foreground">
+              Не удалось загрузить профиль владельца.
+            </p>
+            <Button variant="outline" size="sm" onClick={owner.retry}>
+              Повторить
+            </Button>
+          </div>
         ) : null}
       </header>
 
@@ -67,9 +60,9 @@ export function OwnerPage() {
             </CardHeader>
             <CardContent>
               <CreateMeetingTypeForm
-                onCreated={(meetingType) =>
-                  setCreatedTypes((current) => [...current, meetingType])
-                }
+                onCreated={() => {
+                  meetingTypes.retry()
+                }}
               />
             </CardContent>
           </Card>
@@ -78,48 +71,40 @@ export function OwnerPage() {
             Все типы
           </h2>
 
-          {meetingTypes.state.status === 'loading' &&
-          allTypes.length === 0 ? (
-            <LoadingState />
-          ) : null}
-
-          {meetingTypes.state.status === 'error' ? (
-            <ApiErrorState
-              message="Не удалось загрузить типы встреч."
-              onRetry={meetingTypes.retry}
-            />
-          ) : null}
-
-          {meetingTypes.state.status === 'success' &&
-          allTypes.length === 0 ? (
-            <p className="py-10 text-center text-muted-foreground">
-              Типов встреч пока нет. Создайте первый.
-            </p>
-          ) : null}
-
-          {allTypes.length > 0 ? (
-            <ul className="grid gap-3 sm:grid-cols-2">
-              {allTypes.map((meetingType) => (
-                <li key={meetingType.id}>
-                  <Card>
-                    <CardHeader>
-                      <h3 className="font-heading text-base leading-snug font-medium">
-                        {meetingType.name}
-                      </h3>
-                      <CardDescription>
-                        {meetingType.description}
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <Badge variant="secondary">
-                        {formatDuration(meetingType.durationMinutes)}
-                      </Badge>
-                    </CardContent>
-                  </Card>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+          <AsyncContent
+            resource={meetingTypes}
+            errorMessage="Не удалось загрузить типы встреч."
+            isEmpty={(types) => types.length === 0}
+            empty={
+              <p className="py-10 text-center text-muted-foreground">
+                Типов встреч пока нет. Создайте первый.
+              </p>
+            }
+          >
+            {(types) => (
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {types.map((meetingType) => (
+                  <li key={meetingType.id}>
+                    <Card>
+                      <CardHeader>
+                        <h3 className="font-heading text-base leading-snug font-medium">
+                          {meetingType.name}
+                        </h3>
+                        <CardDescription>
+                          {meetingType.description}
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        <Badge variant="secondary">
+                          {formatDuration(meetingType.durationMinutes)}
+                        </Badge>
+                      </CardContent>
+                    </Card>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </AsyncContent>
         </TabsContent>
 
         <TabsContent value="meetings">

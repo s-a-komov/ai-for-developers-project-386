@@ -1,11 +1,14 @@
 import type { components } from '../src/shared/api.types.ts'
 import {
-  BOOKING_WINDOW_DAYS,
-  SLOT_STEP_MINUTES,
-  TIME_ZONE,
-  WORKDAY_END,
-  WORKDAY_START,
-} from './domain.ts'
+  bookingIntervals,
+  bookingWindow,
+  fitsWorkday,
+  gridStart,
+  hasStarted,
+  overlaps,
+  slotInterval,
+  workdayBounds,
+} from './schedule.ts'
 import type { BookingInterval, MeetingType } from './store.ts'
 
 type Day = components['schemas']['Day']
@@ -23,56 +26,32 @@ export function computeAvailability(
   bookings: readonly BookingInterval[],
   now: Temporal.Instant,
 ): Day[] {
-  const today = now.toZonedDateTimeISO(TIME_ZONE).toPlainDate()
-  const workdayStart = Temporal.PlainTime.from(WORKDAY_START)
-  const workdayEnd = Temporal.PlainTime.from(WORKDAY_END)
-  const busy = bookings.map((booking) => ({
-    start: Temporal.Instant.from(booking.start),
-    end: Temporal.Instant.from(booking.end),
-  }))
+  const busy = bookingIntervals(bookings)
 
-  const days: Day[] = []
-
-  for (let offset = 0; offset < BOOKING_WINDOW_DAYS; offset += 1) {
-    const date = today.add({ days: offset })
-    const dayStart = date.toZonedDateTime({
-      timeZone: TIME_ZONE,
-      plainTime: workdayStart,
-    })
-    const dayEnd = date.toZonedDateTime({
-      timeZone: TIME_ZONE,
-      plainTime: workdayEnd,
-    })
+  return bookingWindow(now).map((date) => {
+    const { start: dayStart, end: dayEnd } = workdayBounds(date)
     const slots: Slot[] = []
 
     for (let step = 0; ; step += 1) {
-      const start = dayStart.add({ minutes: SLOT_STEP_MINUTES * step })
-      const end = start.add({ minutes: meetingType.durationMinutes })
+      const start = gridStart(dayStart, step)
 
-      if (Temporal.ZonedDateTime.compare(end, dayEnd) > 0) {
+      if (!fitsWorkday(start, meetingType.durationMinutes, dayEnd)) {
         break
       }
 
-      const slotStart = start.toInstant()
-      const slotEnd = end.toInstant()
+      const slot = slotInterval(start, meetingType.durationMinutes)
 
-      if (Temporal.Instant.compare(slotStart, now) <= 0) {
+      if (hasStarted(start, now)) {
         continue
       }
 
-      const overlaps = busy.some(
-        (booking) =>
-          Temporal.Instant.compare(slotStart, booking.end) < 0 &&
-          Temporal.Instant.compare(booking.start, slotEnd) < 0,
-      )
-
-      if (!overlaps) {
-        slots.push({ start: slotStart.toString(), end: slotEnd.toString() })
+      if (busy.some((booking) => overlaps(slot, booking))) {
+        continue
       }
+
+      slots.push({ start: slot.start.toString(), end: slot.end.toString() })
     }
 
-    days.push({ date: date.toString(), slots })
-  }
-
-  return days
+    return { date: date.toString(), slots }
+  })
 }

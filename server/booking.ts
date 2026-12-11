@@ -2,28 +2,28 @@ import { randomUUID } from 'node:crypto'
 
 import type { components } from '../src/shared/api.types.ts'
 import {
-  BOOKING_WINDOW_DAYS,
-  SLOT_STEP_MINUTES,
-  TIME_ZONE,
-  WORKDAY_END,
-  WORKDAY_START,
-} from './domain.ts'
+  validateGuestDetails,
+  type GuestDetails,
+} from '../src/shared/booking.ts'
+import { TIME_ZONE } from './domain.ts'
+import {
+  bookingIntervals,
+  isSlotStartAllowed,
+  overlaps,
+  slotInterval,
+} from './schedule.ts'
 import type { MeetingType, Store } from './store.ts'
 
 type Booking = components['schemas']['Booking']
 
-export interface ValidBookingInput {
+export interface ValidBookingInput extends GuestDetails {
   meetingTypeId: string
   start: Temporal.Instant
-  guestName: string
-  phone: string
 }
 
 export type BookingValidation =
   | { ok: true; input: ValidBookingInput }
   | { ok: false; fields: Record<string, string> }
-
-const PHONE_PATTERN = /^\+\d[\d\s()-]*$/
 
 function textField(
   body: Record<string, unknown>,
@@ -61,54 +61,28 @@ export function validateBookingRequest(body: unknown): BookingValidation {
     }
   }
 
-  const guestName = textField(source, 'guestName')?.trim()
-  if (!guestName) {
-    fields.guestName = 'Укажите имя'
-  } else if (guestName.length > 80) {
-    fields.guestName = 'Имя не длиннее 80 символов'
-  }
+  const guest = validateGuestDetails({
+    guestName: source.guestName,
+    phone: source.phone,
+  })
 
-  const rawPhone = textField(source, 'phone')?.trim()
-  let phone: string | undefined
-  if (!rawPhone) {
-    fields.phone = 'Укажите телефон'
-  } else {
-    const digits = rawPhone.replace(/\D/g, '')
-    if (
-      !PHONE_PATTERN.test(rawPhone) ||
-      digits.length < 10 ||
-      digits.length > 15
-    ) {
-      fields.phone = 'Телефон в формате +7 900 123-45-67'
-    } else {
-      phone = `+${digits}`
-    }
+  if (!guest.ok) {
+    Object.assign(fields, guest.fields)
   }
 
   if (
     Object.keys(fields).length > 0 ||
     !meetingTypeId ||
     !start ||
-    !guestName ||
-    !phone
+    !guest.ok
   ) {
     return { ok: false, fields }
   }
 
   return {
     ok: true,
-    input: { meetingTypeId, start, guestName, phone },
+    input: { meetingTypeId, start, ...guest.guest },
   }
-}
-
-function isOffGrid(start: Temporal.ZonedDateTime): boolean {
-  return (
-    start.minute % SLOT_STEP_MINUTES !== 0 ||
-    start.second !== 0 ||
-    start.millisecond !== 0 ||
-    start.microsecond !== 0 ||
-    start.nanosecond !== 0
-  )
 }
 
 /**
@@ -125,51 +99,17 @@ export function attemptBooking(
   now: Temporal.Instant,
 ): Booking | null {
   const start = input.start.toZonedDateTimeISO(TIME_ZONE)
-  const end = start.add({ minutes: meetingType.durationMinutes })
-  const date = start.toPlainDate()
-  const today = now.toZonedDateTimeISO(TIME_ZONE).toPlainDate()
-  const windowEnd = today.add({ days: BOOKING_WINDOW_DAYS - 1 })
 
-  if (
-    isOffGrid(start) ||
-    Temporal.PlainDate.compare(date, today) < 0 ||
-    Temporal.PlainDate.compare(date, windowEnd) > 0 ||
-    Temporal.Instant.compare(input.start, now) <= 0
-  ) {
+  if (!isSlotStartAllowed(start, meetingType.durationMinutes, now)) {
     return null
   }
 
-  const dayStart = date.toZonedDateTime({
-    timeZone: TIME_ZONE,
-    plainTime: Temporal.PlainTime.from(WORKDAY_START),
-  })
-  const dayEnd = date.toZonedDateTime({
-    timeZone: TIME_ZONE,
-    plainTime: Temporal.PlainTime.from(WORKDAY_END),
-  })
-
-  if (
-    Temporal.ZonedDateTime.compare(start, dayStart) < 0 ||
-    Temporal.ZonedDateTime.compare(end, dayEnd) > 0
-  ) {
-    return null
-  }
-
-  const startInstant = start.toInstant()
-  const endInstant = end.toInstant()
-  const overlaps = store.bookings.some(
-    (booking) =>
-      Temporal.Instant.compare(
-        startInstant,
-        Temporal.Instant.from(booking.end),
-      ) < 0 &&
-      Temporal.Instant.compare(
-        Temporal.Instant.from(booking.start),
-        endInstant,
-      ) < 0,
+  const slot = slotInterval(start, meetingType.durationMinutes)
+  const isTaken = bookingIntervals(store.bookings).some((booking) =>
+    overlaps(slot, booking),
   )
 
-  if (overlaps) {
+  if (isTaken) {
     return null
   }
 
@@ -177,8 +117,8 @@ export function attemptBooking(
     id: randomUUID(),
     meetingTypeId: meetingType.id,
     meetingTypeName: meetingType.name,
-    start: startInstant.toString(),
-    end: endInstant.toString(),
+    start: slot.start.toString(),
+    end: slot.end.toString(),
     guestName: input.guestName,
     phone: input.phone,
     createdAt: now.toString(),

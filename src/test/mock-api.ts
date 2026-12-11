@@ -24,7 +24,7 @@ export const MEETING_TYPES_FIXTURE: MeetingType[] = [
     id: 'intro',
     name: 'Знакомство',
     description:
-      'Короткий созвон, чтобы обсудить задачу и понять, подходим ли мы друг другу.',
+      'Короткая встреча, чтобы обсудить задачу и понять, подходим ли мы друг другу.',
     durationMinutes: 30,
   },
   {
@@ -70,6 +70,8 @@ type BookingOption = 'success' | 'conflict' | 'error' | 'pending'
 
 export interface MockApiOptions {
   owner?: OwnerProfile | 'error'
+  /** Сколько первых запросов профиля владельца завершить ошибкой. */
+  ownerFailures?: number
   meetingTypes?: MeetingTypesOption
   /** Сколько первых запросов списка завершить ошибкой (для проверки «Повторить»). */
   meetingTypesFailures?: number
@@ -144,6 +146,21 @@ export const EMPTY_AVAILABILITY_FIXTURE: Availability = {
   days: AVAILABILITY_FIXTURE.days.map((day) => ({ ...day, slots: [] })),
 }
 
+/**
+ * Сегодня один слот, ещё один день со слотами: проверка, что после 409
+ * календарь остаётся на дне клика, а не уходит на первый день со слотами.
+ */
+export const SPARSE_AVAILABILITY_FIXTURE: Availability = {
+  meetingType: INTRO,
+  days: AVAILABILITY_FIXTURE.days.map((day, index) => {
+    if (index === 0) {
+      return { date: day.date, slots: day.slots.slice(0, 1) }
+    }
+
+    return index === 2 ? day : { date: day.date, slots: [] }
+  }),
+}
+
 function jsonResponse(body: unknown, status = 200): Response {
   return {
     ok: status >= 200 && status < 300,
@@ -197,6 +214,7 @@ export function mockApi(options: MockApiOptions = {}) {
   const availability = options.availability ?? AVAILABILITY_FIXTURE
   const booking = options.booking ?? 'success'
   let failures = options.meetingTypesFailures ?? 0
+  let ownerFailures = options.ownerFailures ?? 0
   let availabilityFailures = options.availabilityFailures ?? 0
   let ownerMeetingsFailures = options.ownerMeetingsFailures ?? 0
   const bookedStarts = new Set<string>()
@@ -223,6 +241,11 @@ export function mockApi(options: MockApiOptions = {}) {
       }
 
       if (url.endsWith('/api/owner')) {
+        if (ownerFailures > 0) {
+          ownerFailures -= 1
+          return jsonResponse({}, 500)
+        }
+
         return owner === 'error' ? jsonResponse({}, 500) : jsonResponse(owner)
       }
 
@@ -321,7 +344,11 @@ export function mockApi(options: MockApiOptions = {}) {
           return new Promise<Response>(() => {})
         }
 
-        return jsonResponse({ meetingTypes })
+        const sorted = [...meetingTypes].sort(
+          (left, right) => left.durationMinutes - right.durationMinutes,
+        )
+
+        return jsonResponse({ meetingTypes: sorted })
       }
 
       const availabilityMatch =

@@ -21,8 +21,7 @@ import {
   type Slot,
 } from '@/lib/api'
 import { formatMoscowDate, formatMoscowTime } from '@/lib/format'
-
-const PHONE_PATTERN = /^\+\d[\d\s()-]*$/
+import { validateGuestDetails } from '@/shared/booking'
 
 interface BookingDialogProps {
   open: boolean
@@ -34,33 +33,6 @@ interface BookingDialogProps {
   onSlotTaken: () => void
   /** «Записаться ещё»: закрыть и показать актуальные слоты. */
   onBookAnother: () => void
-}
-
-function validateForm(guestName: string, phone: string) {
-  const errors: Record<string, string> = {}
-  const trimmedName = guestName.trim()
-  const trimmedPhone = phone.trim()
-
-  if (!trimmedName) {
-    errors.guestName = 'Укажите имя'
-  } else if (trimmedName.length > 80) {
-    errors.guestName = 'Имя не длиннее 80 символов'
-  }
-
-  if (!trimmedPhone) {
-    errors.phone = 'Укажите телефон'
-  } else {
-    const digits = trimmedPhone.replace(/\D/g, '')
-    if (
-      !PHONE_PATTERN.test(trimmedPhone) ||
-      digits.length < 10 ||
-      digits.length > 15
-    ) {
-      errors.phone = 'Телефон в формате +7 900 123-45-67'
-    }
-  }
-
-  return errors
 }
 
 export function BookingDialog({
@@ -103,10 +75,10 @@ export function BookingDialog({
       return
     }
 
-    const nextErrors = validateForm(guestName, phone)
-    setErrors(nextErrors)
+    const validation = validateGuestDetails({ guestName, phone })
+    setErrors(validation.ok ? {} : validation.fields)
 
-    if (Object.keys(nextErrors).length > 0) {
+    if (!validation.ok) {
       return
     }
 
@@ -117,8 +89,8 @@ export function BookingDialog({
       const created = await createBooking({
         meetingTypeId: meetingType.id,
         start: slot.start,
-        guestName: guestName.trim(),
-        phone: phone.trim(),
+        guestName: validation.guest.guestName,
+        phone: validation.guest.phone,
       })
       setBooking(created)
     } catch (error) {

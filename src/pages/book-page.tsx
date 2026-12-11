@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 
-import { ApiErrorState, LoadingState } from '@/components/api-state'
+import { AsyncContent } from '@/components/async-content'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -14,7 +14,7 @@ import { getMeetingTypes } from '@/lib/api'
 import { formatDuration } from '@/lib/format'
 
 export function BookPage() {
-  const { state, retry } = useAsyncData(getMeetingTypes)
+  const meetingTypes = useAsyncData(getMeetingTypes)
 
   return (
     <div className="space-y-8">
@@ -27,43 +27,45 @@ export function BookPage() {
         </p>
       </header>
 
-      {state.status === 'loading' ? <LoadingState /> : null}
-
-      {state.status === 'error' ? (
-        <ApiErrorState
-          message="Не удалось загрузить типы встреч."
-          onRetry={retry}
-        />
-      ) : null}
-
-      {state.status === 'success' && state.data.length === 0 ? (
-        <p className="py-10 text-center text-muted-foreground">
-          Пока нет доступных типов встреч.
-        </p>
-      ) : null}
-
-      {state.status === 'success' && state.data.length > 0 ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {state.data.map((meetingType) => (
-            <Card key={meetingType.id} className="flex flex-col">
-              <CardHeader>
-                <h2 className="font-heading text-base leading-snug font-medium">
-                  {meetingType.name}
-                </h2>
-                <CardDescription>{meetingType.description}</CardDescription>
-              </CardHeader>
-              <CardContent className="mt-auto flex flex-wrap items-center justify-between gap-3">
-                <Badge variant="secondary">
-                  {formatDuration(meetingType.durationMinutes)}
-                </Badge>
-                <Button asChild variant="outline">
-                  <Link to={`/book/${meetingType.id}`}>Выбрать время</Link>
-                </Button>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      ) : null}
+      <AsyncContent
+        resource={meetingTypes}
+        errorMessage="Не удалось загрузить типы встреч."
+        isEmpty={(types) => types.length === 0}
+        empty={
+          <p className="py-10 text-center text-muted-foreground">
+            Пока нет доступных типов встреч.
+          </p>
+        }
+      >
+        {(types) => (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {types.map((meetingType) => (
+              <Link
+                key={meetingType.id}
+                to={`/book/${meetingType.id}`}
+                className="group block rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <Card className="flex h-full flex-col transition-colors group-hover:bg-muted/50">
+                  <CardHeader>
+                    <h2 className="font-heading text-base leading-snug font-medium">
+                      {meetingType.name}
+                    </h2>
+                    <CardDescription>{meetingType.description}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="mt-auto flex flex-wrap items-center justify-between gap-3">
+                    <Badge variant="secondary">
+                      {formatDuration(meetingType.durationMinutes)}
+                    </Badge>
+                    <Button asChild variant="outline">
+                      <span>Выбрать время</span>
+                    </Button>
+                  </CardContent>
+                </Card>
+              </Link>
+            ))}
+          </div>
+        )}
+      </AsyncContent>
     </div>
   )
 }
