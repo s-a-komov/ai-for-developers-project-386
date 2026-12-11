@@ -116,6 +116,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OwnerProfile'
+  /api/owner/meetings:
+    get:
+      operationId: Api_listOwnerMeetings
+      description: Все записи с `end > now`, включая идущую, по возрастанию начала.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerMeetingList'
 components:
   schemas:
     ApiError:
@@ -286,6 +298,49 @@ components:
           items:
             $ref: '#/components/schemas/MeetingType'
       description: Список типов встреч.
+    OwnerMeeting:
+      type: object
+      required:
+        - id
+        - meetingTypeId
+        - meetingTypeName
+        - start
+        - end
+        - guestName
+        - phone
+      properties:
+        id:
+          type: string
+          description: Уникальный идентификатор записи (UUID).
+        meetingTypeId:
+          type: string
+          description: Тип встречи, на который записан гость.
+        meetingTypeName:
+          type: string
+          description: Название типа встречи, разрешённое из хранилища.
+        start:
+          type: string
+          description: Начало записи, UTC ISO.
+        end:
+          type: string
+          description: Конец записи, UTC ISO.
+        guestName:
+          type: string
+          description: Имя гостя после trim.
+        phone:
+          type: string
+          description: 'Телефон гостя в каноническом виде: `+` и цифры.'
+      description: Запись в кабинете владельца.
+    OwnerMeetingList:
+      type: object
+      required:
+        - meetings
+      properties:
+        meetings:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnerMeeting'
+      description: Предстоящие встречи владельца по возрастанию начала.
     OwnerProfile:
       type: object
       required:

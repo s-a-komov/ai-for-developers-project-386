@@ -118,6 +118,35 @@ model Booking {
   createdAt: string;
 }
 
+/** Запись в кабинете владельца. */
+model OwnerMeeting {
+  /** Уникальный идентификатор записи (UUID). */
+  id: string;
+
+  /** Тип встречи, на который записан гость. */
+  meetingTypeId: string;
+
+  /** Название типа встречи, разрешённое из хранилища. */
+  meetingTypeName: string;
+
+  /** Начало записи, UTC ISO. */
+  start: string;
+
+  /** Конец записи, UTC ISO. */
+  end: string;
+
+  /** Имя гостя после trim. */
+  guestName: string;
+
+  /** Телефон гостя в каноническом виде: `+` и цифры. */
+  phone: string;
+}
+
+/** Предстоящие встречи владельца по возрастанию начала. */
+model OwnerMeetingList {
+  meetings: OwnerMeeting[];
+}
+
 /** Тело запроса на создание типа встречи. */
 model CreateMeetingTypeRequest {
   /** URL-safe идентификатор: строчные латинские буквы, цифры и дефис, 1–64 символа. */
@@ -180,6 +209,11 @@ namespace Api {
   @get
   @route("/owner")
   op getOwner(): OwnerProfile;
+
+  /** Все записи с `end > now`, включая идущую, по возрастанию начала. */
+  @get
+  @route("/owner/meetings")
+  op listOwnerMeetings(): OwnerMeetingList;
 
   /** Типы встреч по возрастанию длительности, при равенстве — по созданию. */
   @get
