@@ -15,8 +15,8 @@ const FIXED_NOW = () => Temporal.Instant.from('2026-12-11T09:00:00Z')
 
 const VALID_MEETING_TYPE = {
   id: 'quick-call',
-  name: 'Быстрый созвон',
-  description: 'Пятнадцатиминутный созвон по любому вопросу.',
+  name: 'Быстрая встреча',
+  description: 'Пятнадцатиминутная встреча по любому вопросу.',
   durationMinutes: 15,
 }
 
@@ -70,7 +70,7 @@ describe('GET /api/meeting-types', () => {
           id: 'intro',
           name: 'Знакомство',
           description:
-            'Короткий созвон, чтобы обсудить задачу и понять, подходим ли мы друг другу.',
+            'Короткая встреча, чтобы обсудить задачу и понять, подходим ли мы друг другу.',
           durationMinutes: 30,
         },
         {
@@ -768,8 +768,8 @@ describe('POST /api/meeting-types', () => {
       url: '/api/meeting-types',
       payload: createMeetingTypePayload({
         id: ' quick-call ',
-        name: '  Быстрый созвон  ',
-        description: '  Пятнадцатиминутный созвон по любому вопросу.  ',
+        name: '  Быстрая встреча  ',
+        description: '  Пятнадцатиминутная встреча по любому вопросу.  ',
       }),
     })
 
@@ -787,7 +787,7 @@ describe('POST /api/meeting-types', () => {
   it.each([
     ['пустой id', { id: '' }, 'id'],
     ['id с заглавными буквами', { id: 'QuickCall' }, 'id'],
-    ['id с кириллицей', { id: 'быстрый-созвон' }, 'id'],
+    ['id с кириллицей', { id: 'быстрый-слот' }, 'id'],
     ['id с пробелом внутри', { id: 'quick call' }, 'id'],
     ['id с дефисом на конце', { id: 'quick-call-' }, 'id'],
     ['id длиннее 64 символов', { id: 'a'.repeat(65) }, 'id'],
