@@ -14,6 +14,7 @@ import {
   mockApi,
   OWNER_FIXTURE,
   OWNER_MEETINGS_FIXTURE,
+  SPARSE_AVAILABILITY_FIXTURE,
   type MockApiOptions,
 } from '@/test/mock-api'
 
@@ -97,7 +98,7 @@ describe('/book', () => {
 
     expect(
       screen.getByText(
-        'Короткий созвон, чтобы обсудить задачу и понять, подходим ли мы друг другу.',
+        'Короткая встреча, чтобы обсудить задачу и понять, подходим ли мы друг другу.',
       ),
     ).toBeInTheDocument()
     expect(
@@ -112,7 +113,7 @@ describe('/book', () => {
     expect(screen.getByText('90 минут')).toBeInTheDocument()
 
     const bookingLinks = screen.getAllByRole('link', {
-      name: 'Выбрать время',
+      name: /Выбрать время/,
     })
     expect(bookingLinks).toHaveLength(3)
     expect(bookingLinks.map((link) => link.getAttribute('href'))).toEqual([
@@ -120,6 +121,11 @@ describe('/book', () => {
       '/book/consultation',
       '/book/deep-dive',
     ])
+
+    expect(screen.getByRole('link', { name: /Знакомство/ })).toHaveAttribute(
+      'href',
+      '/book/intro',
+    )
   })
 
   it('показывает загрузку, пока типы не пришли', async () => {
@@ -270,6 +276,19 @@ describe('/owner', () => {
 
     expect(await screen.findByRole('table')).toBeInTheDocument()
   })
+
+  it('показывает ошибку профиля владельца и повторяет запрос', async () => {
+    mockApi({ ownerFailures: 1 })
+    renderAt('/owner')
+
+    expect(
+      await screen.findByText('Не удалось загрузить профиль владельца.'),
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    expect(await screen.findByText(OWNER_FIXTURE.name)).toBeInTheDocument()
+  })
 })
 
 describe('/book/:meetingTypeId', () => {
@@ -283,7 +302,7 @@ describe('/book/:meetingTypeId', () => {
 
     expect(
       screen.getByText(
-        'Короткий созвон, чтобы обсудить задачу и понять, подходим ли мы друг другу.',
+        'Короткая встреча, чтобы обсудить задачу и понять, подходим ли мы друг другу.',
       ),
     ).toBeInTheDocument()
     expect(screen.getByText('30 минут')).toBeInTheDocument()
@@ -511,6 +530,36 @@ describe('форма записи', () => {
     expect(screen.getByText('13 декабря')).toBeInTheDocument()
   })
 
+  it('при 409 сохраняет день клика, даже если дата не выбиралась в календаре', async () => {
+    mockApi({
+      availability: SPARSE_AVAILABILITY_FIXTURE,
+      booking: 'conflict',
+    })
+    renderAt('/book/intro')
+
+    await screen.findByRole('heading', { level: 1, name: 'Знакомство' })
+    fireEvent.click(screen.getByRole('button', { name: '09:00' }))
+
+    await screen.findByRole('heading', { name: 'Запись на встречу' })
+    fillForm('Анна Петрова', '+7 900 123-45-67')
+    fireEvent.click(screen.getByRole('button', { name: 'Записаться' }))
+
+    expect(
+      await screen.findByText(
+        'Этот слот только что заняли. Выберите другое время.',
+      ),
+    ).toBeInTheDocument()
+
+    expect(await screen.findByText('Сегодня')).toBeInTheDocument()
+    expect(
+      screen.getByText('В этот день свободных слотов нет.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('13 декабря')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: '12:00' }),
+    ).not.toBeInTheDocument()
+  })
+
   it('«Записаться ещё» закрывает подтверждение и обновляет доступность', async () => {
     mockApi({ booking: 'success' })
     await openBookingDialog()
@@ -564,6 +613,18 @@ describe('футер', () => {
     expect(
       await screen.findByText('Тестовый Владелец · Europe/Moscow'),
     ).toBeInTheDocument()
+  })
+
+  it('запрашивает профиль владельца один раз для футера и кабинета', async () => {
+    const fetchMock = mockApi()
+    renderAt('/owner')
+
+    await screen.findByText(OWNER_FIXTURE.name)
+
+    const ownerRequests = fetchMock.mock.calls.filter(([input]) =>
+      String(input).endsWith('/api/owner'),
+    )
+    expect(ownerRequests).toHaveLength(1)
   })
 })
 

@@ -108,12 +108,8 @@ function AvailabilityView({
     setActiveSlot(null)
   }
 
-  function handleSlotTaken() {
-    closeDialog()
-    onRefresh()
-  }
-
-  function handleBookAnother() {
+  /** 409 и «Записаться ещё» одинаково закрывают диалог и перезапрашивают слоты. */
+  function handleDialogFinished() {
     closeDialog()
     onRefresh()
   }
@@ -196,6 +192,9 @@ function AvailabilityView({
                           type="button"
                           variant="outline"
                           onClick={() => {
+                            // День клика становится выбранным, чтобы обновление
+                            // после 409 не увело календарь на другой день.
+                            onSelectedDateChange(selectedDay.date)
                             setActiveSlot(slot)
                             setDialogOpen(true)
                           }}
@@ -225,8 +224,8 @@ function AvailabilityView({
           meetingType={meetingType}
           date={selectedDay.date}
           slot={activeSlot}
-          onSlotTaken={handleSlotTaken}
-          onBookAnother={handleBookAnother}
+          onSlotTaken={handleDialogFinished}
+          onBookAnother={handleDialogFinished}
         />
       ) : null}
     </div>

@@ -1,11 +1,19 @@
 import { Outlet } from 'react-router'
 
 import { AppHeader } from '@/components/layout/app-header'
-import { useAsyncData } from '@/hooks/use-async-data'
-import { getOwner } from '@/lib/api'
+import { useOwner } from '@/components/owner/owner-context'
+import { OwnerProvider } from '@/components/owner/owner-provider'
 
 export function AppLayout() {
-  const owner = useAsyncData(getOwner)
+  return (
+    <OwnerProvider>
+      <Layout />
+    </OwnerProvider>
+  )
+}
+
+function Layout() {
+  const owner = useOwner()
 
   const ownerLabel =
     owner.state.status === 'success'
