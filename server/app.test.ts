@@ -3,7 +3,8 @@ import type { FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { createApp } from './app.ts'
-import { SEED_MEETING_TYPES } from './seed.ts'
+import { attemptBooking } from './booking.ts'
+import { createDemoBookings, SEED_MEETING_TYPES } from './seed.ts'
 import {
   createStore,
   type BookingRecord,
@@ -918,5 +919,162 @@ describe('POST /api/meeting-types', () => {
         (meetingType) => meetingType.id,
       ),
     ).toEqual(['short', 'quick-call', 'long'])
+  })
+})
+
+describe('демо-записи на старте', () => {
+  const demoApp = (options: Parameters<typeof createApp>[0] = {}) =>
+    startApp({ seedDemoBookings: true, ...options })
+
+  function getMeetings(app: FastifyInstance) {
+    return app.inject({ method: 'GET', url: '/api/owner/meetings' })
+  }
+
+  it('блокирует слоты всех типов, включая частичные наложения', async () => {
+    const app = demoApp()
+
+    const intro = await getAvailability(app, 'intro')
+    const introTomorrow =
+      intro.days.find((day) => day.date === '2026-12-12')?.slots ?? []
+    const introDayAfter =
+      intro.days.find((day) => day.date === '2026-12-13')?.slots ?? []
+    const introStarts = introTomorrow.map((slot) => slot.start)
+    const introDayAfterStarts = introDayAfter.map((slot) => slot.start)
+
+    expect(introStarts).not.toContain('2026-12-12T07:00:00Z')
+    expect(introStarts).toContain('2026-12-12T07:30:00Z')
+    expect(introStarts).not.toContain('2026-12-12T11:00:00Z')
+    expect(introStarts).not.toContain('2026-12-12T11:30:00Z')
+    expect(introStarts).toContain('2026-12-12T12:00:00Z')
+    expect(introDayAfterStarts).not.toContain('2026-12-13T13:00:00Z')
+    expect(introDayAfterStarts).toContain('2026-12-13T14:30:00Z')
+
+    const consultation = await getAvailability(app, 'consultation')
+    const consultationTomorrow =
+      consultation.days.find((day) => day.date === '2026-12-12')?.slots ?? []
+    const consultationStarts = consultationTomorrow.map((slot) => slot.start)
+
+    expect(consultationStarts).not.toContain('2026-12-12T06:30:00Z')
+    expect(consultationStarts).toContain('2026-12-12T07:30:00Z')
+    expect(consultationStarts).not.toContain('2026-12-12T11:00:00Z')
+    expect(consultationStarts).toContain('2026-12-12T12:00:00Z')
+
+    const deepDive = await getAvailability(app, 'deep-dive')
+    const deepDiveTomorrow =
+      deepDive.days.find((day) => day.date === '2026-12-12')?.slots ?? []
+    const deepDiveDayAfter =
+      deepDive.days.find((day) => day.date === '2026-12-13')?.slots ?? []
+    const deepDiveStarts = deepDiveTomorrow.map((slot) => slot.start)
+    const deepDiveDayAfterStarts = deepDiveDayAfter.map((slot) => slot.start)
+
+    expect(deepDiveStarts).not.toContain('2026-12-12T06:30:00Z')
+    expect(deepDiveStarts).toContain('2026-12-12T07:30:00Z')
+    expect(deepDiveStarts).not.toContain('2026-12-12T11:00:00Z')
+    expect(deepDiveStarts).toContain('2026-12-12T12:00:00Z')
+    expect(deepDiveDayAfterStarts).not.toContain('2026-12-13T12:00:00Z')
+    expect(deepDiveDayAfterStarts).not.toContain('2026-12-13T13:00:00Z')
+    expect(deepDiveDayAfterStarts).toContain('2026-12-13T11:30:00Z')
+  })
+
+  it('чистый старт отдаёт три демо-записи в порядке начала', async () => {
+    const app = demoApp()
+
+    const response = await getMeetings(app)
+
+    expect(response.statusCode).toBe(200)
+    expect(
+      (response.json() as { meetings: BookingBody[] }).meetings,
+    ).toEqual([
+      {
+        id: expect.any(String),
+        meetingTypeId: 'intro',
+        meetingTypeName: 'Знакомство',
+        start: '2026-12-12T07:00:00Z',
+        end: '2026-12-12T07:30:00Z',
+        guestName: 'Анна Петрова',
+        phone: '+79001234567',
+      },
+      {
+        id: expect.any(String),
+        meetingTypeId: 'consultation',
+        meetingTypeName: 'Консультация',
+        start: '2026-12-12T11:00:00Z',
+        end: '2026-12-12T12:00:00Z',
+        guestName: 'Илья Соколов',
+        phone: '+79002345678',
+      },
+      {
+        id: expect.any(String),
+        meetingTypeId: 'deep-dive',
+        meetingTypeName: 'Разбор задачи',
+        start: '2026-12-13T13:00:00Z',
+        end: '2026-12-13T14:30:00Z',
+        guestName: 'Мария Волкова',
+        phone: '+79003456789',
+      },
+    ])
+  })
+
+  it('демо-записи проходят доменные правила бронирования', async () => {
+    const now = FIXED_NOW()
+    const store = createStore(SEED_MEETING_TYPES)
+    const demoBookings = createDemoBookings(now)
+
+    expect(demoBookings).toHaveLength(3)
+
+    for (const demo of demoBookings) {
+      const meetingType = SEED_MEETING_TYPES.find(
+        (candidate) => candidate.id === demo.meetingTypeId,
+      )
+      expect(meetingType).toBeDefined()
+
+      const booked = attemptBooking(
+        store,
+        meetingType as MeetingType,
+        {
+          meetingTypeId: demo.meetingTypeId,
+          start: Temporal.Instant.from(demo.start),
+          guestName: demo.guestName,
+          phone: demo.phone,
+        },
+        now,
+      )
+
+      expect(booked).not.toBeNull()
+      expect(booked?.end).toBe(demo.end)
+    }
+
+    expect(store.bookings).toHaveLength(3)
+  })
+
+  it('повторный запуск на том же хранилище не дублирует демо-записи', async () => {
+    const store = createStore(SEED_MEETING_TYPES)
+
+    demoApp({ store })
+    const second = demoApp({ store })
+    const response = await getMeetings(second)
+
+    expect(
+      (response.json() as { meetings: BookingBody[] }).meetings,
+    ).toHaveLength(3)
+  })
+
+  it('не сеет демо-записи поверх непустого хранилища', async () => {
+    const existing = storedBooking(
+      'intro',
+      '2026-12-12T06:00:00Z',
+      '2026-12-12T06:30:00Z',
+    )
+    const app = demoApp({
+      store: createStore(SEED_MEETING_TYPES, [existing]),
+    })
+
+    const response = await getMeetings(app)
+
+    expect(
+      (response.json() as { meetings: BookingBody[] }).meetings.map(
+        (meeting) => meeting.id,
+      ),
+    ).toEqual([existing.id])
   })
 })
