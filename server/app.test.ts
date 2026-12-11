@@ -529,6 +529,32 @@ describe('POST /api/bookings', () => {
     })
   })
 
+  it('блокирует 30-минутный слот в 10:30 при 60-минутной встрече в 10:00', async () => {
+    const app = bookingApp([
+      storedBooking(
+        'consultation',
+        '2026-12-11T07:00:00Z',
+        '2026-12-11T08:00:00Z',
+      ),
+    ])
+
+    const response = await postBooking(
+      app,
+      validBooking({ start: '2026-12-11T07:30:00Z' }),
+    )
+
+    expect(response.statusCode).toBe(409)
+    expect(response.json()).toMatchObject({
+      error: { code: 'SLOT_UNAVAILABLE' },
+    })
+
+    const { days } = await getAvailability(app, 'intro')
+    const starts = (days[0]?.slots ?? []).map((slot) => slot.start)
+
+    expect(starts).not.toContain('2026-12-11T07:30:00Z')
+    expect(starts).toContain('2026-12-11T08:00:00Z')
+  })
+
   it('разрешает смежные слоты: следующая встреча начинается в момент окончания', async () => {
     const app = bookingApp()
 
