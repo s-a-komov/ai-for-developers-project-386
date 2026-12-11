@@ -21,16 +21,19 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'pnpm start:server',
+      command: 'node server/index.ts',
       url: 'http://127.0.0.1:3000/api/owner',
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 1000 },
     },
     {
-      command: 'pnpm dev --host 127.0.0.1 --port 5173 --strictPort',
+      command:
+        'node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5173 --strictPort',
       url: 'http://127.0.0.1:5173',
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 1000 },
     },
   ],
 })
